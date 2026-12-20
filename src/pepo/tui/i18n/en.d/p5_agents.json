@@ -1,0 +1,20 @@
+{
+  "agents.available": "AVAILABLE TO INSTALL",
+  "agents.available.count": "{count} agents",
+  "agents.detected_on": "detected",
+  "agents.chat.claude": "chat: Agent SDK",
+  "agents.chat.codex": "chat: app-server",
+  "agents.chat.acp": "chat: ACP",
+  "agents.chat.none": "terminal only",
+  "agents.hooks.title": "{agent} agent status hooks",
+  "agents.hooks.on": "On",
+  "agents.hooks.off": "Off",
+  "agents.hooks.description": "Lets pepo show what {agent} is doing in a terminal. pepo keeps its hook in {agent}'s own settings; outside pepo the hook does nothing.",
+  "agents.hooks.per_run": "status hooks: per run",
+  "agents.hooks.installed": "status hooks: installed",
+  "agents.hooks.partial": "status hooks: partial",
+  "agents.hooks.error": "status hooks: error",
+  "agents.hooks.not_installed": "status hooks: off",
+  "agents.hooks.none": "no status hooks",
+  "agents.hooks.failed": "Could not change {agent}'s status hooks: {detail}"
+}

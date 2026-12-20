@@ -1,0 +1,170 @@
+# Managed by pepo. Do not edit; changes may be overwritten.
+# Ported from stablyai/orca @ 19f0a42 (src/main/hermes/hermes-managed-plugin-source.ts), MIT License, Copyright (c) Stably AI.
+# Changed for pepo: names, and the hook transport (a Unix socket instead of loopback HTTP).
+# See THIRD_PARTY_NOTICES.md in the pepo repository.
+from __future__ import annotations
+
+import json
+import os
+import socket
+from typing import Any, Callable, Optional
+
+try:
+    from agent.session_client_env import bound_client_env
+except ImportError:
+    # Hermes before the shared gateway runs each pane's session in that pane's own process.
+    bound_client_env = None
+
+
+EVENTS = ["on_session_start","pre_llm_call","post_llm_call","pre_tool_call","post_tool_call","pre_approval_request","post_approval_response","on_session_end","on_session_finalize","on_session_reset"]
+# Why: hook args/results can include full tool payloads. Bound traversal before
+# JSON encoding so status hooks stay best-effort and cheap.
+MAX_JSONABLE_DEPTH = 5
+MAX_JSONABLE_ITEMS = 50
+MAX_JSONABLE_NODES = 500
+MAX_JSONABLE_STRING = 8192
+TRUNCATED = "...[truncated]"
+SELECTED_KEYS = {
+    "on_session_start": ("session_id", "model", "platform"),
+    "pre_llm_call": ("session_id", "user_message", "is_first_turn", "model", "platform", "sender_id"),
+    "post_llm_call": ("session_id", "user_message", "assistant_response", "model", "platform"),
+    "pre_tool_call": ("session_id", "task_id", "tool_call_id", "tool_name", "args"),
+    "post_tool_call": ("session_id", "task_id", "tool_call_id", "tool_name", "args", "result", "duration_ms"),
+    "pre_approval_request": ("command", "description", "pattern_key", "pattern_keys", "session_key", "surface"),
+    "post_approval_response": ("command", "description", "pattern_key", "pattern_keys", "session_key", "surface", "choice"),
+    "on_session_end": ("session_id",),
+    "on_session_finalize": ("session_id", "platform"),
+    "on_session_reset": ("session_id", "platform"),
+}
+
+
+def _truncate_string(value: str) -> str:
+    if len(value) <= MAX_JSONABLE_STRING:
+        return value
+    return value[:MAX_JSONABLE_STRING] + TRUNCATED
+
+
+def _jsonable(value: Any, depth: int = 0, budget: Optional[list[int]] = None) -> Any:
+    if budget is None:
+        budget = [MAX_JSONABLE_NODES]
+    if budget[0] <= 0:
+        return TRUNCATED
+    budget[0] -= 1
+    if depth > MAX_JSONABLE_DEPTH:
+        return _truncate_string(repr(value))
+    if value is None or isinstance(value, (int, float, bool)):
+        return value
+    if isinstance(value, str):
+        return _truncate_string(value)
+    if isinstance(value, dict):
+        out: dict[str, Any] = {}
+        for index, (k, v) in enumerate(value.items()):
+            if index >= MAX_JSONABLE_ITEMS:
+                out[TRUNCATED] = True
+                break
+            out[_truncate_string(str(k))] = _jsonable(v, depth + 1, budget)
+        return out
+    if isinstance(value, (list, tuple, set)):
+        out = []
+        for index, item in enumerate(value):
+            if index >= MAX_JSONABLE_ITEMS:
+                out.append(TRUNCATED)
+                break
+            out.append(_jsonable(item, depth + 1, budget))
+        return out
+    return _truncate_string(repr(value))
+
+
+def _pane_env() -> Optional[dict[str, str]]:
+    if bound_client_env is None:
+        return dict(os.environ)
+    # The shared gateway's os.environ is whichever terminal started it; unbound events have no proven terminal.
+    client_env = bound_client_env()
+    if client_env is None:
+        return None
+    return dict(client_env)
+
+
+def _socket_path(env: dict[str, str]) -> str:
+    home = env.get("PEPO_HOME") or os.path.join(os.path.expanduser("~"), ".pepo")
+    return env.get("PEPO_SOCKET") or os.path.join(os.path.expanduser(home), "run", "pepo.sock")
+
+
+def _post_to_pepo(payload: dict[str, Any]) -> None:
+    # pepo: one hook.ingest over the daemon's Unix socket (the same call `pepo hook` makes).
+    env = _pane_env()
+    if env is None:
+        return
+    terminal = env.get("PEPO_TERMINAL_ID", "")
+    session = env.get("PEPO_AGENT_SESSION_ID", "")
+    if not terminal and not session:
+        return
+    hello: dict[str, Any] = {"client": "hook"}
+    if env.get("PEPO_CALLER"):
+        hello["caller"] = env["PEPO_CALLER"]
+        hello["token"] = env.get("PEPO_CALLER_TOKEN")
+    params: dict[str, Any] = {"source": "hermes", "event": payload}
+    if terminal:
+        params["terminal_id"] = terminal
+    if session:
+        params["agent_session_id"] = session
+    data = b"".join(
+        json.dumps(message, separators=(",", ":")).encode("utf-8") + b"\n"
+        for message in (
+            {"jsonrpc": "2.0", "id": 1, "method": "system.hello", "params": hello},
+            {"jsonrpc": "2.0", "id": 2, "method": "hook.ingest", "params": params},
+        )
+    )
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(0.75)
+        try:
+            sock.connect(_socket_path(env))
+            sock.sendall(data)
+            buffer = b""
+            while buffer.count(b"\n") < 2:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                buffer += chunk
+        finally:
+            sock.close()
+    except OSError:
+        return
+
+
+def _payload_for_event(event_name: str, kwargs: dict[str, Any]) -> dict[str, Any]:
+    payload: dict[str, Any] = {"hook_event_name": event_name}
+    try:
+        payload["cwd"] = os.getcwd()
+    except OSError:
+        # Hermes Kanban cleanup can delete a worker's cwd; a status hook must not fail the tool.
+        pass
+    for key in SELECTED_KEYS.get(event_name, ()):
+        if key in kwargs:
+            payload[key] = _jsonable(kwargs[key])
+    if "user_message" in payload:
+        payload["prompt"] = payload["user_message"]
+    if "assistant_response" in payload:
+        payload["last_assistant_message"] = payload["assistant_response"]
+    if "args" in payload:
+        payload["tool_input"] = payload["args"]
+    if event_name in {"pre_approval_request", "post_approval_response"}:
+        payload["tool_name"] = "approval"
+        payload["tool_input"] = {
+            "command": payload.get("command", ""),
+            "description": payload.get("description", ""),
+        }
+    return payload
+
+
+def _make_hook(event_name: str) -> Callable[..., None]:
+    def _hook(**kwargs: Any) -> None:
+        _post_to_pepo(_payload_for_event(event_name, kwargs))
+
+    return _hook
+
+
+def register(ctx: Any) -> None:
+    for event_name in EVENTS:
+        ctx.register_hook(event_name, _make_hook(event_name))

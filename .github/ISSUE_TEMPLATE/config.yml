@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/TGoddessana/pepo/security/advisories/new
+    about: Report it privately. Please do not open a public issue.
+  - name: Install and first run
+    url: https://github.com/TGoddessana/pepo/blob/main/docs/INSTALL.md
+    about: Install, upgrade, uninstall and troubleshooting.

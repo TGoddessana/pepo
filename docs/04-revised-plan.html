@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>04. 수정 계획: 답변 반영, tmux, 전체 이식</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#fff; --ink:#1f2328; --muted:#59636e; --line:#d1d9e0;
+  --keep:#1a7f37; --keep-bg:#dafbe1; --drop:#cf222e; --drop-bg:#ffebe9;
+  --talk:#9a6700; --talk-bg:#fff8c5; --pick:#0969da; --pick-bg:#ddf4ff;
+  --term-bg:#0d1117; --term-ink:#c9d1d9;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif}
+header.top{position:sticky;top:0;z-index:10;background:#24292f;color:#fff;padding:10px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header.top b{font-size:16px;letter-spacing:.5px}
+header.top a{color:#c9d1d9;text-decoration:none;font-size:14px;padding:3px 8px;border-radius:6px}
+header.top a.on,header.top a:hover{background:#3d444d;color:#fff}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+h1{font-size:28px;margin:6px 0 16px}
+h2{font-size:22px;margin:44px 0 12px;padding-top:12px;border-top:2px solid var(--line)}
+h3{font-size:17px;margin:26px 0 8px}
+p{margin:8px 0}
+code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#eff1f3;padding:1px 5px;border-radius:4px}
+a{color:var(--pick)}
+.summary{background:var(--pick-bg);border:1px solid #9cd0ff;border-left:6px solid var(--pick);border-radius:10px;padding:14px 18px;margin:0 0 22px}
+.summary h4{margin:0 0 6px;font-size:14px;color:var(--pick)}
+.summary ul{margin:0;padding-left:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.stat{font-size:26px;font-weight:700}
+.stat small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid var(--line);padding:6px 9px;vertical-align:top;text-align:left}
+th{background:#f0f3f6;font-weight:600;position:sticky;top:46px}
+td code{font-size:12px;word-break:break-all}
+tr.keep td:first-child{border-left:5px solid var(--keep)}
+tr.drop td:first-child{border-left:5px solid var(--drop)}
+tr.talk td:first-child{border-left:5px solid var(--talk)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.tag.keep{background:var(--keep-bg);color:var(--keep)}
+.tag.drop{background:var(--drop-bg);color:var(--drop)}
+.tag.talk{background:var(--talk-bg);color:var(--talk)}
+.tag.pick{background:var(--pick);color:#fff}
+.tag.fact{background:#eaeef2;color:#424a53}
+.tag.guess{background:#fbefff;color:#8250df}
+.pick-col{background:var(--pick-bg)!important;outline:2px solid var(--pick);outline-offset:-2px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.mermaid{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;overflow:auto;text-align:center}
+.note{font-size:13px;color:var(--muted)}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout.warn{background:var(--talk-bg);border-color:#d4a72c}
+.callout.bad{background:var(--drop-bg);border-color:#ff8182}
+.callout.good{background:var(--keep-bg);border-color:#4ac26b}
+/* terminal mockups */
+.term{background:var(--term-bg);color:var(--term-ink);border-radius:10px;margin:14px 0;box-shadow:0 6px 24px rgba(0,0,0,.18);overflow:hidden}
+.term .bar{background:#22272e;padding:7px 12px;font:12px ui-monospace,Menlo,monospace;color:#8b949e;display:flex;gap:6px;align-items:center}
+.term .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.term pre{margin:0;padding:12px 14px;font:13px/1.18 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;white-space:pre}
+.term .k{background:#c9d1d9;color:#0d1117;padding:0;border-radius:2px;font-weight:700}
+.c-g{color:#3fb950}.c-y{color:#d29922}.c-r{color:#f85149}.c-b{color:#58a6ff}.c-m{color:#bc8cff}.c-d{color:#6e7681}.c-w{color:#f0f6fc;font-weight:700}.c-c{color:#39c5cf}
+.sel{background:#1f6feb55}
+.score td,.score th{text-align:center}
+.score td:first-child,.score th:first-child{text-align:left}
+.bar-cell{position:relative}
+.toc a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;text-decoration:none;color:var(--ink)}
+.toc a:hover{border-color:var(--pick)}
+.toc a b{color:var(--pick)}
+
+/* readable TUI mockups (background-separated panes) */
+.tui{background:#0f1115;color:#c9d1d9;border-radius:10px;overflow:hidden;margin:14px 0;width:max-content;box-shadow:0 6px 24px rgba(0,0,0,.18);
+  font:13px/1.38 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;max-width:100%;overflow-x:auto}
+.tui-cap{background:#22272e;padding:6px 12px;font-size:12px;color:#8b949e;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
+.tui-top,.tui-bot{background:#1b1f26;white-space:pre;padding:3px 0}
+.tui-body{display:flex;align-items:flex-start}
+.pane{white-space:pre;padding:8px 1ch;box-sizing:border-box;flex:none}
+.p-side{background:#151a21}.p-main{background:#0f1115}
+.p-card{background:#1b2129;border-radius:8px;margin:12px 2ch}
+.gap{flex:none}
+.ln{display:block}
+.ln.sel{background:#1f2d3d;box-shadow:inset 3px 0 0 #6cb6ff}
+.ln.hdr{color:#7d8590;font-weight:700}
+.ln.inp{background:#262c36;border-radius:4px;margin:3px 0;color:#8b949e}
+.t-g{color:#57ab5a}.t-y{color:#daaa3f}.t-r{color:#e5534b}.t-b{color:#6cb6ff}.t-m{color:#b083f0}.t-c{color:#39c5cf}
+.t-w{color:#f0f6fc;font-weight:700}.t-d{color:#8b949e}.t-f{color:#5c6672}
+.t-k{background:#373e47;color:#e6edf3;border-radius:3px}
+.t-u{text-decoration:underline 2px #6cb6ff;text-underline-offset:4px}
+.ba{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+details{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+</style>
+
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({startOnLoad:true, securityLevel:'loose', theme:'base',
+  flowchart:{htmlLabels:true, curve:'basis'}, sequence:{showSequenceNumbers:true, wrap:true},
+  themeVariables:{fontFamily:'-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif', fontSize:'14px',
+    primaryColor:'#ddf4ff', primaryBorderColor:'#0969da', primaryTextColor:'#1f2328', lineColor:'#59636e',
+    secondaryColor:'#fff8c5', tertiaryColor:'#f6f8fa', critBkgColor:'#ffd8d3', critBorderColor:'#cf222e', taskTextDarkColor:'#1f2328'}});
+</script>
+
+</head><body>
+<header class="top"><b>pepo 1단계 분석</b><a href="index.html">개요</a><a href="01-orca-analysis.html">1. orca 분석</a><a href="02-bots.html">2. 봇</a><a href="03-decisions.html">3. 기술 결정</a><a href="04-revised-plan.html" class=on>4. 수정 계획</a><a href="05-tui-design.html">5. TUI 디자인</a><a href="06-mvp-plan.html">6. 1차 기획</a><a href="07-orchestration.html">7. 오케스트레이션</a><a href="08-settings.html">8. 설정과 온보딩</a><a href="09-p4.html">9. P4</a><a href="10-p5.html">10. P5 에이전트</a><a href="11-p5-accounts.html">11. P5 계정과 데이터</a><a href="12-packaging.html">12. 설치와 배포</a><span style="margin-left:auto;font-size:12px;color:#8b949e">기준: stablyai/orca @ 19f0a42 (2026-12-09)</span></header>
+<main>
+<h1>04. 수정 계획: 답변 반영, tmux, 전체 이식</h1>
+
+<div class="summary"><h4>요약</h4><ul>
+<li>범위가 바뀌었어요. <b>"봇 + 핵심만"이 아니라 "orca를 거의 통째로 TUI로"</b>예요. 처음에 버리기로 한 5개와 Orca Cloud 전용 기능만 빼고, 나머지는 레이아웃까지 살려서 옮겨요.</li>
+<li>Textual은 <b>유지보수는 되고 있지만 사실상 1인 체제이고 속도가 느려졌어요</b>(마지막 릴리스 2026-06-30). 그래서 쓰되 UI를 얇게 두고 버전을 고정해요.</li>
+<li><b>tmux 우선 설계 (2026-12-11 고침):</b> pepo 앱 하나가 tmux pane 안에서도 밖에서도 똑같이 잘 돌아요. 터미널 탭은 앱 안의 pyte 위젯이고, tmux 창을 나누지 않아요.</li>
+<li>에이전트는 orca가 지원하는 약 45종을 모두 목표로 해요. 순서는 Claude → Codex → ACP 공통 계층(약 20종을 한 번에) → 나머지예요.</li>
+<li>팀원도 봇을 부를 수 있게 해요. Cloud가 하던 "누가 부를 수 있나" 검사는 데몬이 맡아요.</li>
+</ul></div>
+
+<div class="callout warn">이 문서가 <a href="01-orca-analysis.html">01</a>, <a href="02-bots.html">02</a>, <a href="03-decisions.html">03</a>의 일부 결정을 바꿔요. 두 문서가 어긋나면 <b>이 문서가 우선</b>이에요.</div>
+
+<h2>1. 답변 반영표</h2>
+<table>
+<tr><th>질문</th><th>답</th><th>반영</th></tr>
+<tr class="keep"><td>1. 언어, 라이선스</td><td>Textual 상태 확인 후 Python + Textual. tmux에서 잘 돌게. 라이선스는 "inspired by orca" 정도로</td><td>Python + Textual 확정(2절에 위험과 대책). tmux 우선 설계(3절). 라이선스는 아래 주의 참고</td></tr>
+<tr class="keep"><td>2. 화면</td><td>봇을 포함한 orca UI를 레이아웃까지 거의 다 가져오기</td><td>orca 영역을 하나씩 TUI 위젯에 대응(4절). 목업 4개</td></tr>
+<tr class="keep"><td>3. 커넥터</td><td>클라우드 안 씀</td><td>Slack Socket Mode, Telegram, Discord gateway, GitHub / Linear 폴링, 로컬 웹훅</td></tr>
+<tr class="keep"><td>4. 에이전트</td><td>원본이 지원하는 건 전부. 시작은 Claude</td><td>에이전트 매트릭스와 순서(6절)</td></tr>
+<tr class="keep"><td>5. 팀원</td><td>팀원도 부를 수 있게</td><td>who-can-ask, 접근 요청, 질문한 사람의 승인(7절)</td></tr>
+<tr class="talk"><td>6. 플러그인</td><td>무엇을 버린다는 건지 질문</td><td>설명과 제안(8절)</td></tr>
+<tr class="keep"><td>7. 범위</td><td>오케스트레이션 스킬 등 다른 기능도 전부 TUI로</td><td>전체 이식표(5절), 스킬과 오케스트레이션(9절), 로드맵(10절)</td></tr>
+</table>
+<div class="callout warn"><b>라이선스 한 가지 주의:</b> "Inspired by stablyai/orca"만 적어도 되는 조건은 <b>코드나 글을 그대로 옮기지 않는 것</b>이에요. 전체 이식을 하다 보면 스킬 설명서(<code>skill-guides/*.md</code>), 봇 preamble 문구, 상태 표 같은 걸 거의 그대로 번역하고 싶어질 거예요. 그런 파일이 하나라도 생기면 MIT 고지(저작권 줄 + 허가 문구)를 <code>THIRD_PARTY_NOTICES.md</code> 한 파일에 넣는 걸 추천해요. 비용이 거의 없고 나중에 문제가 생길 여지를 없애요. 법률 자문은 아니에요.</div>
+
+<h2>2. Textual은 잘 유지보수되고 있나</h2>
+<div class="grid g4">
+<div class="card"><div class="stat">v8.2.8<small>최신 릴리스, 2026-06-30</small></div></div>
+<div class="card"><div class="stat">5개월+<small>그 뒤로 새 릴리스 없음 (오늘 2026-12-10)</small></div></div>
+<div class="card"><div class="stat">~38k<small>GitHub 별, 기여자 191명</small></div></div>
+<div class="card"><div class="stat">425<small>열린 이슈. 오늘도 새 이슈가 올라옴</small></div></div>
+</div>
+<table>
+<tr><th>확인한 것</th><th>내용</th></tr>
+<tr><td>릴리스 흐름</td><td>2026년 3~6월에는 v8.2.1부터 v8.2.8까지 거의 2주마다 나왔어요. 7월 이후로는 릴리스가 없어요 <span class="tag fact">GitHub API로 확인</span></td></tr>
+<tr><td>최근 커밋</td><td>2026-10-09 Will McGugan의 "maintainer note". 요지는 "Rich와 Textual을 계속 유지하겠지만, 이슈 검토에 시간이 많이 들어 답이 늦을 수 있다. 급하면 연락하고, 기업은 후원해 달라"예요 <span class="tag fact">확인</span></td></tr>
+<tr><td>PR 상황</td><td>8~11월에 열린 PR들(Python 3.15 지원, xterm 파서 수정 등)이 아직 머지되지 않았어요 <span class="tag fact">확인</span></td></tr>
+<tr><td>회사</td><td>한 비교 문서는 "Textualize가 2025년 5월에 문을 닫았고, 지금은 McGugan이 오픈소스로 유지한다"고 해요. 1차 출처로는 확인하지 못했어요 <span class="tag guess">미확인</span></td></tr>
+<tr><td>tmux 관련 열린 이슈</td><td>"XTermParser가 modifyOtherKeys의 Shift+Enter를 shift+\r로 바꾼다"는 이슈가 오늘(12-10) 열렸어요. tmux의 extended-keys와 직접 관련 있어요 <span class="tag fact">확인</span>. 2026-12-11에 pepo가 자기 파서(<code>tui/driver.py</code>)로 두 형식을 모두 읽게 고쳤어요.</td></tr>
+</table>
+<div class="grid g2">
+<div class="callout warn"><b>판단:</b> 죽은 프로젝트는 아니지만 <b>"버그를 고쳐 줄 때까지 기다리는" 전략은 통하지 않아요.</b> 1인 유지보수에 속도가 느려진 상태예요. 그래도 Python TUI 중에서는 여전히 가장 완성도가 높아요. 대안인 prompt_toolkit이나 urwid로는 orca 같은 레이아웃을 만들기가 훨씬 힘들어요.</div>
+<div class="callout good"><b>대책:</b>
+<ul>
+<li>버전을 고정하고, 필요하면 우리 쪽에서 패치(monkeypatch 또는 포크 고정)</li>
+<li>모든 로직은 데몬에 두고, TUI는 RPC 클라이언트로 얇게 유지. 최악의 경우 UI 계층만 교체</li>
+<li>Textual의 <code>Pilot</code>과 스냅샷 테스트로 화면 회귀를 잡기</li>
+</ul></div>
+</div>
+
+<h2 id="tmux">3. tmux 우선 설계: tmux pane 안의 앱 하나</h2>
+<div class="callout warn"><b>2026-12-11 고침.</b> 처음 계획은 tmux 창을 사이드바 | 가운데(<code>pepo attach</code>) | 패널 pane으로 나누는 "tmux 배치 모드"였어요. 사용자가 말한 "tmux 우선"은 <b>pepo 앱 하나가 tmux pane 안에서 키, 입력, 화면이 잘 동작해야 한다</b>는 뜻이었어요. 그래서 배치 모드는 지웠고(계약 v2.0), 이 절을 새로 썼어요.</div>
+<p>핵심은 그대로예요. <b>PTY는 데몬(그리고 데몬보다 오래 사는 pty host)이 들고 있고</b>, 앱은 어디서 켜든 같아요. 봇이 밤중에 워커를 띄워도 앱이 꺼져 있어도 돼요. 앱은 tmux pane 하나 안에서, 또는 그냥 터미널 창에서 똑같이 떠요.</p>
+<pre class="mermaid">
+flowchart LR
+  H["pepo ptyhost<br/>PTY와 자식 프로세스<br/>(데몬을 다시 켜도 남음)"]
+  D["pepo daemon<br/>화면 사본, 봇, 상태, 레이아웃"]
+  APP["pepo 앱 하나 (Textual)<br/>사이드바 | 탭 | 패널<br/>터미널 탭 = pyte 위젯"]
+  AT["pepo attach<br/>Ctrl+] a 전체 화면<br/>또는 아무 터미널에서"]
+  ST["사용자의 tmux status-right<br/>pepo status --needs-count"]
+  H -- "Unix 소켓" --> D
+  APP & AT & ST -- "Unix 소켓" --> D
+</pre>
+<table>
+<tr><th>orca 기능</th><th>pepo (tmux 안이든 밖이든 같음)</th></tr>
+<tr><td>터미널 탭</td><td>앱 안의 pyte 위젯. 마우스, 이미지, OSC 52가 필요하면 <code>Ctrl+]</code> <code>a</code>로 전체 화면 attach</td></tr>
+<tr><td>탭 줄</td><td>Textual 탭 줄 한 줄. 넘치면 옆으로 움직임</td></tr>
+<tr><td>분할 (split anything)</td><td>나중(Textual 분할 레이아웃). tmux 창은 나누지 않음</td></tr>
+<tr><td>플로팅 작업 공간</td><td>Textual 모달 화면</td></tr>
+<tr><td>상태 바, 독 배지</td><td>Textual 하단 바. tmux status-right에는 사용자가 원하면 직접 <code>pepo status --needs-count</code>를 넣음(pepo는 tmux 옵션을 쓰지 않음)</td></tr>
+<tr><td>알림</td><td>데몬이 직접 OS 알림(macOS <code>osascript</code> / Linux <code>notify-send</code>)</td></tr>
+</table>
+
+<h3>키: 줄바꿈은 Ctrl+J</h3>
+<div class="callout warn"><b>2026-12-11 손맛 확인에서 바뀜:</b> 진짜 Ghostty 창으로 확인해 보니, tmux 3.7c는 <b>붙어 있는 클라이언트(바깥 터미널)에 <code>extkeys</code> 기능이 없으면</b> <code>extended-keys on</code>이어도 pane의 키 요청을 받아 주지 않았어요(pane이 <code>VT10x</code>로 남음) <span class="tag fact">확인</span>. Ghostty의 terminfo에는 <code>extkeys</code>가 없어서, 설정을 바꾸지 않으면 Shift+Enter는 pepo까지 오지 않아요. 그래서 pepo가 안내하는 줄바꿈 키는 <b><code>Ctrl+J</code></b>예요(LF 한 바이트라 tmux가 그대로 넘겨요). Claude Code와 Codex도 같은 키를 써요. 아래 표는 클라이언트 없이 <code>send-keys</code>로 잰 값이라 실제 사용과 다를 수 있어요.</div>
+<p>tmux는 <b>modifyOtherKeys를 요청한 앱에만</b> 확장 키를 보내요. Textual이 기본으로 요청하는 kitty 키보드 프로토콜은 tmux 3.7c가 무시해요 <span class="tag fact">확인</span>. 그래서 pepo는 tmux 안에서만 <code>CSI &gt;4;1m</code>(mode 1)을 요청하고, 끝낼 때, <code>Ctrl+]</code> <code>a</code>로 잠시 물러날 때, SIGTERM을 받을 때 되돌려요. mode 1은 예전 바이트가 없는 키만 바꾸므로 Ctrl+C 같은 키는 그대로예요. tmux 기본 형식(<code>CSI 27;m;c~</code>)과 csi-u 형식을 모두 읽어요.</p>
+<table>
+<tr><th>키 (클라이언트 없이 측정)</th><th>extended-keys off</th><th>on (pepo 요청)</th><th>always</th></tr>
+<tr><td>Shift+Enter, Ctrl+Enter</td><td><span class="tag drop">Enter와 같아짐</span></td><td><span class="tag keep">정상</span></td><td><span class="tag keep">정상</span></td></tr>
+<tr><td>Ctrl+Tab, Ctrl+Backspace</td><td><span class="tag drop">잃음</span></td><td><span class="tag keep">정상</span></td><td><span class="tag keep">정상</span></td></tr>
+<tr><td>Alt+Enter, Alt+글자</td><td colspan="3"><span class="tag keep">정상</span> (<code>ESC</code> + 키)</td></tr>
+<tr><td>Ctrl+J (줄바꿈), Ctrl+] (세 가지 인코딩), Ctrl+C, Tab, Shift+Tab, 한글</td><td colspan="3"><span class="tag keep">정상</span> (Ghostty 클라이언트가 붙은 상태에서도 확인)</td></tr>
+<tr><td>Esc</td><td colspan="3">tmux <code>escape-time</code> + 약 50ms 늦게 도착 <span class="tag fact">측정</span>. pepo 자신의 기다림은 tmux 안에서 30ms로 줄임</td></tr>
+</table>
+<p class="note">tmux 3.7c에서 <code>send-keys</code>로 측정했어요. 바깥 터미널(Ghostty)이 Shift+Enter를 tmux에 확장 형식으로 보내는지는 tmux의 <code>terminal-features</code>에 <code>extkeys</code>가 있어야 하고, Ghostty의 terminfo에는 이게 없어요 <span class="tag guess">실제 Ghostty로 확인 필요</span>.</p>
+
+<div class="grid g2">
+<div class="card"><b><code>pepo doctor</code>가 알려 주는 tmux 설정</b> (읽기만 하고 바꾸지 않아요. <b>모두 선택이에요</b>: 없어도 pepo는 돌고, 줄바꿈은 <code>Ctrl+J</code>, 복사는 pepo가 <code>pbcopy</code>로 직접 해요)
+<table>
+<tr><th>설정</th><th>왜</th></tr>
+<tr><td><code>set -s extended-keys on</code><br><code>set -s extended-keys-format csi-u</code></td><td>Shift+Enter(Claude 줄바꿈), Ctrl+Enter</td></tr>
+<tr><td><code>set -as terminal-features ',xterm-ghostty:extkeys'</code></td><td>tmux가 바깥 터미널에도 확장 키를 요청하게</td></tr>
+<tr><td><code>set -s escape-time 10</code></td><td>Esc가 바로 먹게 (20 이하 권장)</td></tr>
+<tr><td><code>set -s set-clipboard on</code></td><td>tmux에서 바로 도는 프로그램의 OSC 52 복사(기본값 <code>external</code>이면 사라짐 <span class="tag fact">확인</span>). pepo와 그 탭 안의 Claude는 이것 없이 <code>pbcopy</code>로 복사해요</td></tr>
+<tr><td><code>set -g focus-events on</code></td><td>창 포커스가 앱과 그 안의 Claude에 전달됨</td></tr>
+<tr><td><code>terminal-features</code>의 RGB</td><td>트루컬러. 없으면 tmux가 256색으로 낮춤</td></tr>
+</table></div>
+<div class="callout warn"><b>tmux에서 조심할 것</b><ul>
+<li><b>prefix:</b> tmux 기본 prefix <code>Ctrl+B</code>는 pepo의 사이드바 토글보다 먼저 tmux가 가져가요. tmux 안에서는 <code>Ctrl+]</code> <code>b</code>(사이드바), <code>Ctrl+]</code> <code>l</code>(패널)을 써요. prefix가 <code>Ctrl+]</code>이면 doctor가 경고해요.</li>
+<li><b>강제 종료:</b> pepo가 <code>kill -9</code>로 죽으면 pane에 modifyOtherKeys가 남아요. 쉘에서 <code>printf '\033[&gt;4m'</code>로 되돌려요.</li>
+<li><b>Needs you 표시:</b> <code>set -ag status-right '#(n=$(pepo status --needs-count); [ "${n:-0}" -gt 0 ] &amp;&amp; echo "! $n need you ")'</code>. 데몬이 꺼져 있으면 빈칸이에요.</li>
+<li><b>중첩:</b> 에이전트 PTY는 tmux에 두지 않으니 "tmux 안의 tmux"는 생기지 않아요.</li>
+</ul></div>
+</div>
+
+<h2 id="layout">4. orca 레이아웃을 그대로 옮기기</h2>
+<table>
+<tr><th>orca 영역</th><th>크기 (orca)</th><th>pepo 위젯 / 배치</th><th>근거</th></tr>
+<tr><td>타이틀 바: 사이드바 토글, 뒤로/앞으로, 탭 줄, 오른쪽 토글</td><td>36px</td><td>상단 1줄</td><td><code>R/app-shell/chrome/TitlebarMainStrip.tsx</code></td></tr>
+<tr><td>왼쪽 사이드바: 검색, 내비, <b>Bots</b>, <b>Projects</b>(worktree 카드), 하단 도구</td><td>280 (220~500)</td><td>30칸 (조절 가능). Bots와 Projects 순서 바꾸기, 접기 지원</td><td><code>R/components/sidebar/index.tsx</code></td></tr>
+<tr><td>가운데: 탭 그룹 분할 트리. 탭 종류 terminal / agent-session / room / diff / editor / browser / ...</td><td>나머지</td><td>탭 그룹 트리를 데몬에 저장</td><td><code>S/workspace-layout/tab-groups/tab-types.ts:18</code></td></tr>
+<tr><td>오른쪽 사이드바: Explorer, Agents, Source Control, Checks, Ports / 봇이면 Home, Connectors, Chats, People, Files</td><td>350 (최소 220)</td><td>38칸. 위쪽 탭 바</td><td><code>R/components/right-sidebar/right-sidebar-panel-content.tsx</code></td></tr>
+<tr><td>상태 바: 사용량, 절전 방지, 메모리 / PTY, 포트, 정리 칩, 주의 표시</td><td>24px</td><td>하단 1줄</td><td><code>R/components/status-bar/StatusBarSurface.tsx:87-154</code></td></tr>
+<tr><td>팔레트 "Search everything", Go to File</td><td>모달</td><td>Textual 명령 팔레트 확장</td><td><code>R/components/worktree-jump/WorktreeJumpPalette.tsx</code></td></tr>
+<tr><td>Activity 인박스 (Needs you / Done / Failed, 읽음 처리)</td><td>사이드바 본문 교체</td><td>사이드바 본문 전환</td><td><code>R/components/activity/inbox/ActivityInbox.tsx</code></td></tr>
+<tr><td>작업 공간 보드 (Todo / In progress / In review / Done)</td><td>드로어</td><td>전체 화면 칸반</td><td><code>S/workspace/status/workspace-status-defaults.ts</code></td></tr>
+</table>
+<div class="callout warn">아래 박스 스타일 목업은 배치(무엇이 어디에 있나)만 참고하세요. <b>읽기 쉬운 최신 디자인은 <a href="05-tui-design.html">05. TUI 디자인</a></b>에 있어요.</div>
+<h3>기본 작업 화면</h3>
+<div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; pepo · 기본 작업 화면 (orca 배치: 사이드바 | 탭 영역 | 오른쪽 패널 | 상태 바)</div><pre> <span class="c-c">pepo</span>  <span class="c-d">[=]  &lt;-  -&gt;</span>                                                                                            <span class="c-d">right [=]</span>
+┌────────────────────────────┐┌─ <span class="c-g">●</span> claude fix/rounding × │ zsh × │ Δ diff × │ + ─────────┐┌─ Agents │ <span class="c-w">Source Control</span> │ ⋯ ──────┐
+│ <span class="c-d">Search</span>              <span class="c-d">⌘K</span>     ││ <span class="c-m">*</span> Claude Code                       <span class="c-d">acme/web</span>             ││ <span class="c-b">fix/rounding</span>  ↑2 ↓0                │
+│ Tasks  Automations  Skills ││                                                          ││ [Sync]  [Create PR]                │
+│<span class="c-w">▾ Bots</span>                 <span class="c-d">+ ⋯</span>  ││ &gt; fix the checkout rounding bug, test first              ││ ┌ Commit message ─────────────┐    │
+│ <span class="c-g">●</span> scout      <span class="c-y">2 need you</span>    ││                                                          ││ │ fix(cart): round half-up_   │    │
+│ <span class="c-y">◐</span> reviewer   Replying…     ││ ● Update(src/cart/total.ts)                              ││ └─────────────── <span class="c-m">AI</span> [Commit] ┘     │
+│ <span class="c-d">○ digest     idle</span>          ││   └  Updated with 3 additions and 1 removal              ││ <span class="c-w">Staged (1)</span>                         │
+│ <span class="c-d">#</span> release-room  <span class="c-d">3 bots</span>     ││ ● Bash(pnpm vitest run cart)                             ││  <span class="c-y">M</span> src/cart/total.ts               │
+│<span class="c-w">▾ Projects</span>             <span class="c-d">+ ⋯</span>  ││   └  <span class="c-g">42 passed</span> (1.2s)                                    ││ <span class="c-w">Changes (2)</span>                        │
+│ <span class="c-b">▾ acme/web</span>                 ││ ● Now I'll open the pull request.                        ││  <span class="c-y">M</span> src/cart/total.test.ts          │
+│<span class="sel"> <span class="c-g">●</span> fix/rounding    PR#881 </span>  ││                                                          ││  <span class="c-g">A</span> src/cart/round.ts               │
+│   <span class="c-d">fix/rounding · 4m</span>        ││ <span class="c-y">* Working… (12s · esc to interrupt)</span>                      ││ <span class="c-w">Notes (1)</span>  <span class="c-d">send to agent &gt;</span>         │
+│   <span class="c-g">●</span> claude Editing total.ts││                                                          ││  total.ts:41 use banker's?         │
+│ <span class="c-y">?</span> flaky-cart               ││ ╭──────────────────────────────────────────────────╮     ││ <span class="c-w">Commits on this branch</span>             │
+│   <span class="c-d">flaky-cart · 1m</span>          ││ │ &gt; _                                              │     ││  <span class="c-d">a1b2c3</span> add failing test           │
+│   <span class="c-y">?</span> codex  Needs permission││ ╰──────────────────────────────────────────────────╯     ││  <span class="c-d">d4e5f6</span> fix rounding               │
+│ <span class="c-g">✓</span> zod-v4                   ││                                                          ││                                    │
+│   <span class="c-g">✓</span> claude Done            ││ <span class="c-d">[terminal tab: pyte widget in the app,</span>                 ││                                    │
+│ <span class="c-d">○ docs-typo</span>                ││ <span class="c-d"> an embedded terminal widget elsewhere]</span>                  ││                                    │
+│ <span class="c-b">▸ acme/api</span>  <span class="c-d">(3)</span>            ││                                                          ││                                    │
+│                            ││                                                          ││                                    │
+│                            ││                                                          ││                                    │
+│ <span class="c-d">Settings  Board  Current</span>   ││                                                          ││                                    │
+└────────────────────────────┘└──────────────────────────────────────────────────────────┘└────────────────────────────────────┘
+ <span class="c-d">Claude</span> ▮▮▮▮▯ 62%  <span class="c-d">Codex</span> ▮▮▯▯▯ 31% │ awake │ mem 1.2G · 6 PTY │ :3000 │ <span class="c-d">2 cleanable</span> │ <span class="c-y">● 2 need you</span></pre></div>
+<h3>봇 화면 (orca와 같은 순서: Needs you → In progress → Waiting → Planned / Snoozed / Stale / Closed → Project → Automations → Suggestions)</h3>
+<p class="note">02 문서의 봇 목업은 단순화한 버전이었어요. 이 목업이 orca의 실제 구성(<code>R/components/bots/BotActivityPanel.tsx:265-345</code>, <code>S/bots/bot-item-groups.ts</code>)을 따른 버전이에요.</p>
+<div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; pepo · 봇 화면 (왼쪽: 봇 트리, 가운데: 봇 채팅, 오른쪽: Home 패널)</div><pre>┌────────────────────────────┐┌─ scout · <span class="c-w">#eng: rounding bug</span>            <span class="c-d">[split] [⚙]</span> ──────┐┌─ <span class="c-w">Home</span> <span class="c-y">2</span> │ Connectors │ Chats │ ⋯ ──┐
+│<span class="c-w">▾ Bots</span>                 <span class="c-d">+ ⋯</span>  ││              <span class="c-b">Maya via Slack</span>  checkout totals             ││ <span class="c-w">scout</span>                         ⋯    │
+│ <span class="c-g">●</span> <span class="c-w">scout</span>            <span class="c-d">12:41</span>   ││                  are off by one cent on 0.005            ││ <span class="c-y">2 need you</span> · 1 working             │
+│   <span class="c-d">Fixing checkout rounding</span> ││                                                          ││ <span class="c-d">Runs on this computer</span>              │
+│   ▸ Home Chat              ││ I'll reproduce it, then hand the fix to a worker.        ││ [Needs you only] [All chats ▾]     │
+│<span class="sel">   ▾ #eng: rounding bug     </span>││ <span class="c-d">▸ 3 tool calls</span>  Read total.ts · Ran test · Searched      ││<span class="c-y">▾ Needs you (2)</span>                     │
+│     Replying…  <span class="c-g">1 running</span>   ││ <span class="c-d">●</span> <span class="c-b">#12 Fix checkout total rounding, In progress</span>           ││  <span class="c-y">?</span> Permission · Bash  wk-flaky     │
+│     <span class="c-g">●</span> wk-checkout     4m   ││ Started <span class="c-w">wk-checkout</span> on a new branch. I'll post           ││  <span class="c-y">?</span> #14 Branch for hotfix?    2m    │
+│   ▸ Morning digest  <span class="c-d">closed</span> ││ the PR here when checks pass.                            ││<span class="c-g">▾ In progress (1)</span>                   │
+│   <span class="c-d">Show 3 older</span>             ││ <span class="c-d">Worked for 1m 12s</span>                                        ││  <span class="c-g">●</span> #12 Fix checkout rounding 4m    │
+│   <span class="c-d">Workspaces · 2</span>           ││                                                          ││<span class="c-b">▾ Waiting (1)</span>                       │
+│ <span class="c-y">◐</span> <span class="c-w">reviewer</span>         <span class="c-d">10:47</span>   ││                                                          ││  ~ #13 CI on PR #880  <span class="c-d">until CI</span>     │
+│   <span class="c-y">Waiting for you</span>          ││                                                          ││<span class="c-d">▸ Planned 3  ▸ Snoozed 1</span>            │
+│ <span class="c-d">○ digest      Paused</span>       ││                                                          ││<span class="c-d">▸ Stale 2    ▸ Closed 14</span>            │
+│ # release-room   <span class="c-d">ooo</span>       ││ ┄ <span class="c-w">Workers</span> · <span class="c-g">1 running</span> · Stop all ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄        ││ Project acme/web · secrets 1/2     │
+│<span class="c-w">▸ Projects</span>                  ││  <span class="c-g">●</span> wk-checkout  claude  fix/rounding  4m                 ││<span class="c-w">▾ Automations</span>                       │
+│                            ││ ┌─ Ask anything, @ to mention, / for commands ─────────┐ ││  ▶ Triage new bugs  Next 13:00     │
+│                            ││ │ _                                                    │ ││  ▶ Morning digest   Next 09:00     │
+│                            ││ └ + <span class="c-y">Ask for approval v</span>  sonnet v  high v  ctx 41%  ^ ──┘ ││  <span class="c-d">New automation · All 4</span>            │
+│                            ││                                                          ││<span class="c-w">▾ Suggestions</span> <span class="c-g">2 new</span>   Look now      │
+│                            ││                                                          ││  Review PR #877         [Start]    │
+│                            ││                                                          ││                                    │
+│                            ││                                                          ││                                    │
+└────────────────────────────┘└──────────────────────────────────────────────────────────┘└────────────────────────────────────┘
+ <span class="k">⌘K</span> search  <span class="k">Tab</span> focus  <span class="k">⌘L</span> right panel  <span class="k">@</span> mention  <span class="k">⌘⇧J</span> chat↔terminal  <span class="k">Enter</span> open item</pre></div>
+<h3>승인 카드와 아이템 창</h3>
+<p class="note">승인 카드: <code>R/components/native-chat/prompts/NativeChatApprovalCard.tsx</code>. 아이템 창: <code>R/components/bots/items/BotItemPane.tsx</code>(← Home, 스테퍼, 상태 선택, Activity, 질문 단계, 댓글).</p>
+<div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; pepo · 승인 카드(가운데 채팅 dock) + 아이템 창(오른쪽 패널)</div><pre>┌─ <span class="c-y">Permission needed</span> · wk-flaky (claude) ──────────────────┐  ┌─ &lt; Home   <span class="c-d">#14</span>    3 / 7  <span class="c-d">A-Up/Dn</span> ───┐
+│                                                          │  │ <span class="c-d">Item 14 · Home Chat</span>                │
+│  <span class="c-w">Bash</span>                                                    │  │ <span class="c-w">Which branch for the hotfix?</span>       │
+│  pnpm db:migrate --env test                              │  │ Status [<span class="c-y">Needs you v</span>]               │
+│  <span class="c-d">Needs access to</span>  test database                          │  │ <span class="c-d">Assignee</span> you   <span class="c-d">Done means</span> PR merged│
+│  <span class="c-d">Reason</span>  apply migration before rerun                    │  │ <span class="c-d">Links</span>  PR #881                     │
+│                                                          │  │ <span class="c-w">Activity</span>            <span class="c-d">Show earlier</span>   │
+│  <span class="k">1</span> Allow once                                            │  │  <span class="c-d">10:44</span> scout linked PR #881        │
+│  <span class="k">2</span> Allow for this session                                │  │  <span class="c-d">10:47</span> scout asked 2 questions     │
+│  <span class="k">3</span> Deny                                                  │  │ <span class="c-w">Question 1 of 2</span>   <span class="c-d">0 of 2 answered</span>  │
+│  <span class="k">4</span> Deny and tell it why…                                 │  │  <span class="sel">&gt; release/2.3  <span class="c-g">recommended</span>      </span>  │
+│                                                          │  │    main                            │
+│  <span class="c-d">Not now · Answer in terminal · Open worker</span>              │  │    both                            │
+│                                                          │  │  [Skip]                 [Send]     │
+│  <span class="c-d">after:</span> <span class="c-g">You allowed Bash</span>                                 │  │ ┌ Comment ─────────────────────┐   │
+│                                                          │  │ └──────────────────────────────┘   │
+│                                                          │  │                                    │
+└──────────────────────────────────────────────────────────┘  └────────────────────────────────────┘</pre></div>
+<div class="callout good"><b>그대로 옮길 수 있는 표:</b> <code>S/bots/bot-item-status-name.ts</code>, <code>S/bots/bot-item-groups.ts</code>, <code>S/agent-status/presentation/agent-list-status.ts</code>, <code>S/native-chat/transcript/turns/native-chat-turn-status.ts</code>는 순수 TS 표라서 Python으로 거의 그대로 옮겨져요. 화면 문구는 <code>t('key', 'English default')</code>의 기본값에서 뽑아 쓸 수 있어요.</div>
+
+<h2 id="full">5. 전체 기능 이식표</h2>
+<div class="legend"><span class="tag keep">이식</span> orca 화면과 동작을 TUI로 <span class="tag pick">터미널식</span> 터미널에 맞게 바꿔서 이식 <span class="tag talk">확인</span> 정해 주셔야 함 <span class="tag drop">제외</span> 처음 답에서 버리기로 했거나 Orca Cloud 전용</div>
+<table>
+<tr><th>묶음</th><th>기능</th><th>pepo에서</th><th>분류</th><th>단계</th></tr>
+<tr><td rowspan="7">작업 공간</td><td>프로젝트, worktree 생성 대화상자(이름, 에이전트, 메모, 브랜치, 기준, Run on, Nest under)</td><td>같은 필드의 모달</td><td><span class="tag keep">이식</span></td><td>P1</td></tr>
+<tr><td>orca.yaml setup / archive 훅, 폴더(멀티 저장소) 작업 공간, sparse checkout</td><td>orca.yaml 형식을 그대로 읽음</td><td><span class="tag keep">이식</span></td><td>P1</td></tr>
+<tr><td>worktree 카드(상태 점, 브랜치, PR, 인라인 에이전트 줄), 이름 바꾸기, 이모지, 이동 기록</td><td>사이드바 카드</td><td><span class="tag keep">이식</span></td><td>P1</td></tr>
+<tr><td>터미널 탭, 분할, 플로팅 작업 공간, quick commands</td><td>내장 위젯, 모달, 전체 화면 attach</td><td><span class="tag pick">터미널식</span></td><td>P1</td></tr>
+<tr><td>작업 공간 정리, 작업 공간 보드(칸반)</td><td>정리 미리보기 + 칸반 화면</td><td><span class="tag keep">이식</span></td><td>P4</td></tr>
+<tr><td>포트 감지, 열기, SSH 포워딩</td><td>Ports 패널, 시스템 브라우저로 열기</td><td><span class="tag pick">터미널식</span></td><td>P4</td></tr>
+<tr><td>절전 방지</td><td><code>caffeinate</code> / <code>systemd-inhibit</code></td><td><span class="tag keep">이식</span></td><td>P3</td></tr>
+<tr><td rowspan="6">에이전트</td><td>에이전트 실행, 상태(훅 22종), 알림, 동면</td><td>데몬 PTY + 훅</td><td><span class="tag keep">이식</span></td><td>P1 (Claude), P5 (나머지)</td></tr>
+<tr><td>네이티브 채팅 화면(도구 줄, 승인 카드, 질문 카드, 계획, 서브에이전트, 입력창 컨트롤), 채팅 ↔ 터미널 전환</td><td>Textual 채팅 위젯</td><td><span class="tag keep">이식</span></td><td>P2</td></tr>
+<tr><td>Activity 인박스</td><td>사이드바 본문</td><td><span class="tag keep">이식</span></td><td>P2</td></tr>
+<tr><td>사용량 / 한도 미터, 세션 기록(AI Vault)과 검색, 에이전트 CLI 업데이트</td><td>상태 바, Agents 패널, <code>pepo search</code></td><td><span class="tag keep">이식</span></td><td>P5</td></tr>
+<tr><td>MCP 서버 관리</td><td>설정 화면 + 에이전트 설정 파일 동기화</td><td><span class="tag keep">이식</span></td><td>P5</td></tr>
+<tr><td>계정 핫스왑</td><td>처음 답에서 버림</td><td><span class="tag talk">확인</span></td><td>-</td></tr>
+<tr><td rowspan="6">봇</td><td>봇 코어: 기록, 홈 폴더, Home Chat, 스레드 채팅, 아이템, Needs you, 아이템 창, 그룹 방, 봇끼리 요청</td><td>4절 목업 그대로</td><td><span class="tag keep">이식</span></td><td>P2</td></tr>
+<tr><td>Look around(Suggestions), Tidy up, 템플릿 24종, 봇 전용 MCP 도구, 프로젝트 비밀값 허용</td><td>같은 동작</td><td><span class="tag keep">이식</span></td><td>P3</td></tr>
+<tr><td>커넥터: Slack, Telegram, Discord, GitHub, Linear</td><td>Socket Mode / long-poll / Discord gateway / 폴링</td><td><span class="tag keep">이식</span></td><td>P3</td></tr>
+<tr><td>Google, 다른 앱에서 봇 가져오기(OpenClaw, Hermes ...)</td><td>로컬 OAuth, 가져오기 판독기</td><td><span class="tag keep">이식</span></td><td>P6</td></tr>
+<tr><td>웹훅</td><td>Cloud 대신 로컬 HTTP 서버. 바깥에서 부르려면 사용자가 터널(cloudflared 등)을 붙임</td><td><span class="tag pick">터미널식</span></td><td>P6</td></tr>
+<tr><td>Composio</td><td>Orca Cloud는 아니지만 외부 클라우드(사용자 키)</td><td><span class="tag talk">확인</span></td><td>P6</td></tr>
+<tr><td rowspan="3">오케스트레이션, 자동화, 스킬</td><td>오케스트레이션: run, task DAG, dispatch, 메일함, decision gate, 워커 dock, 코디네이터-워커 트리</td><td>같은 데이터 모델 (9절)</td><td><span class="tag keep">이식</span></td><td>P2</td></tr>
+<tr><td>스킬: pepo-cli, orchestration, linear, jira 등 + 에이전트별 스킬 폴더 설치</td><td><code>pepo skills install</code></td><td><span class="tag keep">이식</span></td><td>P2 ~ P6</td></tr>
+<tr><td>자동화 화면, rrule / cron / once / 이벤트 트리거, 실행 기록</td><td>Automations 페이지</td><td><span class="tag keep">이식</span></td><td>P3</td></tr>
+<tr><td rowspan="5">리뷰와 git</td><td>Source Control 패널(커밋 박스, staged / changes, 브랜치 커밋, 노트 선반)</td><td>오른쪽 패널</td><td><span class="tag keep">이식</span></td><td>P4</td></tr>
+<tr><td>합쳐 보는 diff(파일 트리 + diff), 충돌 리뷰, git graph, blame</td><td>diff 탭 (syntax 강조는 Pygments)</td><td><span class="tag keep">이식</span></td><td>P4</td></tr>
+<tr><td>diff 줄 노트 → 에이전트, AI 커밋 메시지, PR 초안</td><td>같은 흐름</td><td><span class="tag keep">이식</span></td><td>P4</td></tr>
+<tr><td>GitHub: Task 페이지, PR 페이지(Conversation / Files / Checks), Checks 패널, 리뷰 코멘트 → 에이전트</td><td>전체 화면 페이지 + 패널</td><td><span class="tag keep">이식</span></td><td>P3 ~ P4</td></tr>
+<tr><td>Linear, Jira 작업 소스, GitLab / Bitbucket / Azure / Gitea</td><td>Task 페이지 소스</td><td><span class="tag keep">이식</span></td><td>P3 (Linear), P6</td></tr>
+<tr><td rowspan="3">원격</td><td>SSH 호스트, Remote Orca Server</td><td>원격 서버에서 pepo daemon 실행, 로컬 TUI는 ssh로 소켓 포워딩해서 붙음</td><td><span class="tag pick">터미널식</span></td><td>P6</td></tr>
+<tr><td>작업 공간별 VM 레시피 (orca.yaml)</td><td>같은 레시피 형식</td><td><span class="tag keep">이식</span></td><td>P6</td></tr>
+<tr><td>WSL</td><td>지원 OS 결정에 따름</td><td><span class="tag talk">확인</span></td><td>-</td></tr>
+<tr><td rowspan="6">파일과 편집</td><td>파일 탐색기, Go to File, 텍스트 검색(ripgrep)</td><td>트리 + 미리보기, 편집은 $EDITOR</td><td><span class="tag pick">터미널식</span></td><td>P4</td></tr>
+<tr><td>마크다운 미리보기, 마크다운 노트</td><td>Textual Markdown 위젯</td><td><span class="tag keep">이식</span></td><td>P4</td></tr>
+<tr><td>내장 코드 에디터(Monaco)</td><td>처음 답에서 버림. $EDITOR로 대체</td><td><span class="tag drop">제외</span></td><td>-</td></tr>
+<tr><td>내장 브라우저 화면, 디자인 모드</td><td>처음 답에서 버림</td><td><span class="tag drop">제외</span></td><td>-</td></tr>
+<tr><td>에이전트용 브라우저 조작 CLI (<code>orca browser</code> 약 95개 동사)</td><td>화면 없이 Playwright로 같은 동사 제공 가능</td><td><span class="tag talk">확인</span></td><td>P6</td></tr>
+<tr><td>드래그 앤 드롭, 첨부</td><td>처음 답에서 버림. 경로 붙여 넣기와 <code>@</code> 파일 언급으로 대체</td><td><span class="tag drop">제외</span></td><td>-</td></tr>
+<tr><td rowspan="3">기기 조작</td><td>컴퓨터 사용 CLI (네이티브 앱 조작)</td><td>pepo 화면과 무관한 OS 기능. macOS Swift 헬퍼가 필요</td><td><span class="tag talk">확인</span></td><td>P6</td></tr>
+<tr><td>에뮬레이터 CLI (adb / simctl 조작)</td><td>조작은 가능, 화면 스트리밍은 불가</td><td><span class="tag talk">확인</span></td><td>P6</td></tr>
+<tr><td>음성 입력</td><td>터미널에서는 마이크 접근이 번거로움</td><td><span class="tag talk">확인</span></td><td>-</td></tr>
+<tr><td rowspan="5">앱 전반</td><td>설정 화면(30여 개 창), 단축키 편집, 테마, 언어(ko / en)</td><td>Textual 설정 화면, 테마</td><td><span class="tag keep">이식</span></td><td>P1부터 계속</td></tr>
+<tr><td>플러그인</td><td>pepo 자체 플러그인 시스템 (8절)</td><td><span class="tag talk">확인</span></td><td>P6</td></tr>
+<tr><td>모바일 앱</td><td>처음 답에서 버림. Slack / Telegram DM으로 대체</td><td><span class="tag drop">제외</span></td><td>-</td></tr>
+<tr><td>Orca 계정, 팀 정책, 아티팩트 공유, 스킬 클라우드 공유, 봇을 Orca 계정과 공유</td><td>Orca Cloud 전용. 봇 공유는 "내보내기 파일"로 대체 가능</td><td><span class="tag drop">제외</span></td><td>-</td></tr>
+<tr><td>텔레메트리, 자동 업데이트, 크래시 리포트, 펫, 별점 요청, 기능 안내</td><td>배포는 brew / uv가 맡음. 장식은 제외</td><td><span class="tag drop">제외</span></td><td>-</td></tr>
+</table>
+
+<h2 id="agents">6. 에이전트 지원 계획</h2>
+<pre class="mermaid">
+flowchart LR
+  subgraph T1["1. Claude (P1~P2)"]
+    C1["TUI: claude + 훅"]
+    C2["구조화: Claude Agent SDK (Python)"]
+  end
+  subgraph T2["2. Codex (P5)"]
+    X1["TUI: codex + 훅"]
+    X2["구조화: codex app-server<br/>JSON-RPC stdio"]
+  end
+  subgraph T3["3. ACP 공통 계층 (P5)"]
+    A1["gemini, cursor, copilot, droid, devin,<br/>grok, kimi, kiro, qwen, goose, opencode,<br/>cline, kilo, codebuddy, hermes ... 약 20종"]
+  end
+  subgraph T4["4. 나머지 (P5~P6)"]
+    R1["pi (jsonl-rpc)"]
+    R2["TUI 전용 약 15종<br/>aider, amp, crush, trae ..."]
+  end
+  T1 --> T2 --> T3 --> T4
+</pre>
+<table>
+<tr><th>계층</th><th>orca 근거</th><th>pepo 구현</th></tr>
+<tr><td>실행 카탈로그(명령, 프롬프트 넣는 방식 6가지)</td><td><code>S/agent-launch/catalog/tui-agent-config.ts</code>, <code>startup/tui-agent-startup.ts:147-190</code></td><td>표를 그대로 옮긴 YAML 카탈로그</td></tr>
+<tr><td>상태 훅 설치(22종)</td><td><code>src/main/agent-hooks/installation/managed-agent-hook-registry.ts:57-81</code></td><td>에이전트별 설치기 + <code>pepo hook</code></td></tr>
+<tr><td>구조화 전송: claude-sdk, codex-app-server, ACP, pi</td><td><code>src/main/claude/structured</code>, <code>src/main/codex/structured</code>, <code>src/main/acp/acp-dialects</code>, <code>src/main/pi</code></td><td>전송 어댑터 4개. ACP 하나로 약 20종을 덮음</td></tr>
+<tr><td>봇이 될 수 있는 에이전트 25종</td><td><code>S/bots/bot-agents.ts</code></td><td>구조화 전송이 있는 에이전트 = 봇 가능</td></tr>
+<tr><td>ACP 레지스트리의 추가 에이전트</td><td><code>src/main/acp/registry/acp-registry-catalog.ts</code></td><td>나중에</td></tr>
+</table>
+
+<h2 id="team">7. 팀원이 봇을 부르는 설계</h2>
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor M as 팀원 Maya (Slack)
+  participant SL as Slack (Socket Mode)
+  participant D as pepo daemon
+  participant B as 봇 scout
+  actor O as 소유자 (pepo TUI)
+  M->>SL: @scout 결제 버그 봐 줘
+  SL-->>D: app_mention (Slack이 보증하는 user ID)
+  alt Maya가 who-can-ask에 없음
+    D->>SL: Maya에게만 보이는 안내 "소유자에게 요청했어요"
+    D-->>O: People 패널에 "Maya asked for access" [Review]
+    O->>D: 허용 → members에 추가
+  else Maya가 목록에 있음
+    D->>B: 스레드 채팅에 "asked by Maya via Slack" 표시를 붙여 전달
+    B->>D: 도구 권한 요청 (Bash: pnpm db:migrate)
+    D->>SL: 스레드에 승인 버튼 [Allow] [Deny]
+    M->>SL: Allow 클릭
+    SL-->>D: interaction 이벤트
+    D->>B: 승인 전달 (기록: Maya가 승인)
+    B-->>D: 턴 종료
+    D->>SL: 스레드에 답글
+  end
+</pre>
+<div class="grid g2">
+<div class="card"><b>데몬이 강제할 규칙</b> (orca에서는 Cloud와 앱이 나눠서 하던 일)
+<ul>
+<li>who-can-ask: 소유자, <code>members</code>(Slack / Telegram / Discord / GitHub / Linear ID), 역할. <code>canAskBot</code>과 같은 규칙</li>
+<li>목록에 없는 사람의 글은 일을 시작하거나 조종하지 못하고 "맥락"으로만 남음</li>
+<li>"asked by X via bot" 표시를 남기는 글(Linear 댓글, 메일 초안 등)</li>
+<li>승인은 질문한 사람 또는 소유자만</li>
+<li>팀원이 부를 수 있는 봇은 기본 권한을 <b>Ask for approval</b>로 (orca 기본은 Full access)</li>
+</ul></div>
+<div class="callout bad"><b>위험을 분명히:</b> 팀원의 요청도 <b>내 컴퓨터에서 내 권한으로</b> 실행돼요. orca 문서도 "add only people you'd trust at your keyboard"라고 해요. 팀용 봇을 따로 두고 커넥터와 도구를 최소로 주는 걸 권해요. 프롬프트 인젝션(이슈나 메시지에 숨긴 지시)은 완전히 막을 수 없어요.</div>
+</div>
+
+<h2 id="plugins">8. 플러그인은 무엇이고, 무엇을 버린다는 뜻이었나</h2>
+<p>orca 플러그인은 <code>orca-plugin.json</code>(manifest v2)를 가진 확장이에요. 권한 등급이 넷이에요(<code>docs/reference/plugin-authoring.md:46-62</code>) <span class="tag fact">확인</span>.</p>
+<table>
+<tr><th>등급</th><th>할 수 있는 것</th><th>TUI에서</th></tr>
+<tr><td>data</td><td>앱 테마, 터미널 테마, 아이콘 테마, 글꼴, 문법 강조, 언어 팩</td><td>터미널 테마와 언어 팩은 의미 있음. 아이콘과 글꼴은 터미널이 정함</td></tr>
+<tr><td>declarative</td><td>명령(팔레트), 단축키, VM 레시피, 상태 바 항목, 새 파일 종류</td><td>대부분 의미 있음</td></tr>
+<tr><td>sandboxed-ui</td><td>HTML 패널, 커스텀 에디터(격리된 iframe)</td><td><b>못 씀.</b> HTML을 그릴 곳이 없음</td></tr>
+<tr><td>trusted-worker</td><td>별도 Node 프로세스. 이벤트(<code>agent.status.changed</code> 등), 훅(<code>agent.launch.before</code>, <code>agent.tool.before</code> ...), MCP 서버 주입</td><td>의미 있고 가치도 큼. 다만 Node로 짠 orca 플러그인이 그대로 돌지는 않음</td></tr>
+</table>
+<div class="grid g3">
+<div class="card"><div class="stat">43<small>공식 카탈로그 (stablyai/orca-plugins)</small></div>테마 약 20개, 문법 강조 약 17개, 그리고 Excalidraw / 스프레드시트 / docx / SQLite 브라우저 / 이미지 마크업 에디터, 사이드바 게임 1개</div>
+<div class="card"><div class="stat">902<small>커뮤니티 카탈로그</small></div>대부분 사이드바 HTML 패널(에이전트 모니터, 봇 인박스, 칸반, 게임, 음악)과 상태 바 위젯, 테마</div>
+<div class="card"><div class="stat">0<small>pepo에서 그대로 돌 플러그인</small></div>HTML 패널과 Monaco 에디터용이 대부분이라 바로 쓸 수 있는 건 사실상 없어요. 터미널 테마 정도만 형식 변환으로 가져올 수 있어요.</div>
+</div>
+<div class="callout good"><b>그래서 "버림"의 정확한 뜻:</b> orca 플러그인 <b>호환</b>(그 카탈로그와 설치기, HTML 패널 실행기)을 버린다는 뜻이었어요. 대신 <b>pepo 자체 플러그인 시스템</b>을 P6에 두는 걸 제안해요. Python 진입점(entry points)으로 orca와 같은 접점을 열어요: 명령, 단축키, 상태 바 항목, 이벤트, 훅(<code>agent.launch.before</code>, <code>agent.tool.before</code>), MCP 서버, VM 레시피, 테마, Textual 위젯 패널. orca가 예약만 해 둔 <code>agentHarnesses</code>, <code>taskSources</code>, <code>connections</code>도 pepo에서는 플러그인 접점으로 열 수 있어요(새 에이전트, 새 작업 소스, 새 커넥터).</div>
+
+<h2 id="orch">9. 오케스트레이션과 스킬 이식</h2>
+<p>네, 계획에 들어가 있어야 하고 이제 들어갔어요. 오케스트레이션은 봇의 의존성이라 <b>P2에서 봇과 같이</b> 만들어요.</p>
+<div class="grid g2">
+<div class="card"><b>스킬 11종 (orca)</b>
+<table>
+<tr><th>스킬</th><th>pepo</th></tr>
+<tr><td>orca-cli (본문 47KB + 참고 10개)</td><td>pepo-cli. P2부터 기능이 늘 때마다 갱신</td></tr>
+<tr><td>orchestration (11KB + 참고 7개)</td><td>pepo-orchestration. P2</td></tr>
+<tr><td>orca-linear, linear-tickets, orca-jira, jira-tickets</td><td>P3, P6 (커넥터와 함께)</td></tr>
+<tr><td>orca-per-workspace-env</td><td>P6</td></tr>
+<tr><td>orca-plugin-authoring</td><td>pepo 플러그인 시스템과 함께</td></tr>
+<tr><td>orca-computer-use, orca-emulator(-android)</td><td>5절 "확인" 결과에 따름</td></tr>
+</table>
+<p class="note">설치 방식도 그대로 가져와요. 정본은 <code>~/.agents/skills/&lt;name&gt;/SKILL.md</code>에 두고, 에이전트별 폴더(<code>~/.claude/skills</code>, <code>~/.cursor/skills</code> ...)로 링크해요. 작은 SKILL.md는 "<code>pepo skills get &lt;name&gt;</code>으로 본문을 읽어라"라고만 해서, 설치된 버전과 설명서가 항상 맞아요(<code>src/shared/skills/installation/skill-install-providers.ts:13</code>, <code>src/cli/skills/skill-guide-get.ts</code>).</p></div>
+<div class="card"><b>오케스트레이션 데이터 모델 (pepo 1차 범위)</b>
+<pre class="mermaid">
+erDiagram
+  runs ||--o{ tasks : has
+  tasks ||--o{ dispatch_contexts : "attempts"
+  dispatch_contexts ||--o| worker_dispatches : "process"
+  runs ||--o{ messages : mail
+  messages ||--o{ deliveries : "ack batch"
+  runs ||--o{ decision_gates : asks
+  runs {
+    text objective
+    text coordinator_handle
+  }
+  tasks {
+    text spec
+    text status "pending ready dispatched completed failed blocked"
+    json deps
+  }
+  dispatch_contexts {
+    text status "pending dispatched completed failed circuit_broken"
+    int failure_count
+    text retry_of
+  }
+  messages {
+    text type "status dispatch worker_done merge_ready escalation handoff decision_gate question heartbeat"
+    text priority
+  }
+</pre>
+<p class="note"><code>src/main/runtime/orchestration/db/schema/create-core-tables-sql.ts</code>. 깨우는 방식: 터미널 에이전트에는 PTY에 "새 메시지 N개, <code>check</code>를 실행하라" 한 줄을 입력하고, 구조화 세션에는 채팅 턴으로 넣어요(<code>mailbox/formatting/message-formatting.ts:235-240</code>). 3번 연속 실패하면 circuit breaker가 작동해요.</p></div>
+</div>
+<p><b>CLI 표면도 맞춰요.</b> orca CLI는 스펙 67개, 명령 경로 약 457개예요. pepo CLI는 같은 묶음 이름(<code>worktree</code>, <code>terminal</code>, <code>agent</code>, <code>orchestration</code>, <code>bot</code>, <code>automations</code>, <code>skills</code>, <code>repo</code>, <code>linear</code>, <code>slack</code> ...)을 써서, orca용으로 쓰인 스킬 지식이 최대한 그대로 통하게 해요.</p>
+
+<h2 id="roadmap">10. 수정 로드맵: 하루</h2>
+<div class="callout good"><b>바로잡기:</b> 처음에 적은 "약 1년"은 사람이 손으로 짜던 시절의 속도로 잡은 숫자였어요. AI 에이전트 여러 개를 병렬로 돌리면 <b>하루(긴 하루)</b> 규모예요. 일정을 정하는 건 코드 양이 아니라 아래 세 가지예요. (1) 먼저 확정해야 하는 공통 계약, (2) 사람 손이 필요한 단계, (3) 실제 서비스와 설치된 CLI로 하는 검증.</div>
+<pre class="mermaid">
+gantt
+  title pepo 하루 일정 (병렬 워커 기준)
+  dateFormat YYYY-MM-DD HH:mm
+  axisFormat %H:%M
+  section 계약 (직렬, 먼저)
+  RPC 스키마, DB 스키마, 데이터 모델, 상태 표 :crit, c1, 2026-12-11 09:00, 1h
+  section P0 검증 (워커 4개)
+  PTY 데몬과 attach         :p0a, 2026-12-11 09:00, 1h
+  tmux pane 배치 (나중에 지움) :p0b, 2026-12-11 09:00, 1h
+  pyte 터미널 위젯           :p0c, 2026-12-11 09:00, 1h
+  Claude 훅과 SDK 승인 가로채기 :p0d, 2026-12-11 09:00, 1h
+  section P1 작업 공간 (워커 4개)
+  worktree와 orca.yaml       :p1a, after c1, 2h
+  터미널, 에이전트 실행       :p1b, after c1, 2h
+  상태와 알림                :p1c, after c1, 2h
+  TUI 뼈대, 팔레트, 설정      :p1d, after c1, 2h
+  section P2 채팅, 봇, 오케스트레이션 (워커 5개)
+  채팅 위젯                  :p2a, after p1b, 3h
+  봇 코어, Home, 아이템       :crit, p2b, after p1b, 3h
+  그룹 방, 봇끼리 요청        :p2c, after p1b, 3h
+  오케스트레이션 DB와 CLI     :p2d, after p1b, 3h
+  스킬과 설치                :p2e, after p1b, 3h
+  section P3 연결 (워커 5개)
+  자동화 스케줄러            :p3a, after p2b, 2h
+  Slack 과 팀원 접근          :crit, p3b, after p2b, 2h
+  Telegram, Discord          :p3c, after p2b, 2h
+  GitHub, Linear 폴링        :p3d, after p2b, 2h
+  사람 작업 - 앱 만들기와 토큰  :milestone, h1, after p2b, 0m
+  section P4 리뷰와 git (워커 4개)
+  Source Control, diff, 노트 :p4a, after p3b, 2h
+  PR 페이지, Checks          :p4b, after p3b, 2h
+  정리, 보드, 포트            :p4c, after p3b, 2h
+  section P5 에이전트 확장 (워커 4개)
+  Codex app-server          :p5a, after p3b, 2h
+  ACP 공통 계층              :p5b, after p3b, 2h
+  카탈로그와 훅 22종          :p5c, after p3b, 2h
+  사용량, 세션 기록           :p5d, after p3b, 2h
+  section P6 나머지 (워커 5개)
+  원격, Google, 웹훅, VM, 플러그인, Jira 외 :p6, after p4a, 2h
+  section 통합
+  끝에서 끝까지 테스트, tmux 손맛 확인, 실제 Slack 시험 :crit, it, after p6, 2h
+</pre>
+<div class="grid g2">
+<div class="card pick-col"><b>P2가 끝났을 때 "쓸 만함"</b> (시작 후 약 6시간)
+<ol>
+<li><code>pepo</code>를 켜면 tmux pane 안에서도 밖에서도 orca처럼 사이드바 | 탭 | 오른쪽 패널이 한 앱으로 뜬다. (2026-12-11 고침)</li>
+<li>worktree 여러 개에서 Claude Code를 동시에 돌리고, 상태와 알림이 2초 안에 맞게 바뀐다.</li>
+<li>봇을 만들어 Home Chat에서 대화하면, 아이템이 생기고 워커가 새 worktree에서 돌며, Needs you 질문과 승인에 TUI에서 답할 수 있다.</li>
+<li>Claude에게 오케스트레이션 스킬을 설치하면, 코디네이터가 <code>pepo orchestration worker-start</code>로 워커를 띄우고 메일로 결과를 받는다.</li>
+<li>pepo를 닫았다 열어도 에이전트와 봇이 그대로다.</li>
+</ol></div>
+<div class="card"><b>속도를 정하는 진짜 병목</b>
+<ul>
+<li><b>계약 먼저 (1시간, 직렬):</b> RPC 메서드 목록, SQLite 스키마, 상태 표를 먼저 확정해야 해요. 그래야 워커 수십 개가 서로 충돌하지 않아요.</li>
+<li><b>사람 손 (P3 시작 시점):</b> Slack 앱 만들기와 토큰, Discord / Telegram 봇 토큰, GitHub / Linear 토큰은 직접 해 주셔야 해요. 미리 준비해 두면 대기가 0이에요.</li>
+<li><b>검증 한계:</b> 에이전트 45종 중 실제로 검증할 수 있는 건 이 컴퓨터에 설치되고 로그인된 CLI뿐이에요. 나머지는 어댑터만 쓰고 "미검증"으로 표시해요.</li>
+<li><b>손맛 확인:</b> tmux 안의 실제 느낌(키, 색, 깜빡임)은 직접 써 봐야 알아요. P0 끝과 마지막 통합 때 두 번이면 돼요.</li>
+<li><b>Textual 버그:</b> 유지보수가 느려서 막히면 우리 쪽에서 우회해야 해요. 시간 변수예요.</li>
+</ul></div>
+</div>
+
+</main></body></html>

@@ -1,0 +1,18 @@
+{
+  "_comment": "lane F (bot core): BOTS sidebar, New bot modal, bot palette entries",
+  "bots.home_chat": "Home Chat",
+  "bots.chat_untitled": "New chat",
+  "bots.new_chat": "New chat",
+  "bots.palette.new_bot": "New bot",
+  "bots.modal.purpose": "Purpose",
+  "bots.modal.purpose_hint": "one sentence: what it is for (starts its SOUL.md)",
+  "bots.modal.model": "Model",
+  "bots.modal.model_hint": "default: the agent's own",
+  "bots.modal.permission": "Permission mode",
+  "bots.permission.default": "Ask for approval",
+  "bots.permission.acceptEdits": "Accept edits",
+  "bots.permission.plan": "Plan only",
+  "bots.permission.bypassPermissions": "Full access",
+  "palette.kind.bot": "bot",
+  "bots.group_chat": "# {room} (room)"
+}

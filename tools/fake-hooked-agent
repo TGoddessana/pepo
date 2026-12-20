@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""A stand-in for a terminal agent that is not Claude and reports through status hooks: it is
+shaped like Codex in a terminal. No tokens. Used by tests/orchestration/test_r2_hooked_terminal.py.
+
+- It takes its hooks from the command line, as Codex does: `-c hooks.<Event>=[{hooks=[{type=
+  "command",command="...",timeout=N}]}]`, and runs each with a Codex-shaped JSON payload on stdin.
+  With `app-server` in its arguments it is tools/fake-codex-app-server, so pepo's question about
+  the hooks' hashes (hooks/list) is answered.
+- It draws a prompt ("> ") and reads keys from its terminal. A line submitted with Enter is a
+  prompt: UserPromptSubmit, the work, Stop. While a turn runs, typed lines are queued and become
+  the next turns, the way Codex queues what is typed mid-turn. Esc ends the running turn
+  (Interrupt, no Stop).
+- What a prompt does:
+    a pepo mail pointer ("You have N orchestration messages ... Run `...`") runs its command;
+    "!bash <cmd>"  PreToolUse, the command, PostToolUse;
+    "!perm <cmd>"  PermissionRequest first. Like Codex it asks its hooks before it shows anything:
+                   a hook that prints {"hookSpecificOutput": {"decision": {"behavior": "allow"}}}
+                   lets the command run, "deny" prints "denied: <message>" and the turn goes on,
+                   and no decision shows the dialog "Press enter to confirm or esc to cancel";
+    "!work <seconds>"  a turn that lasts that long;
+    anything else is a quick turn.
+- Timing: FAKE_AGENT_STEP_MS (default 100) between steps.
+"""
+
+import json
+import os
+import re
+import select
+import subprocess
+import sys
+import termios
+import time
+import tty
+import uuid
+
+if "app-server" in sys.argv[1:]:
+    here = os.path.dirname(os.path.abspath(__file__))
+    os.execv(
+        sys.executable, [sys.executable, os.path.join(here, "fake-codex-app-server"), *sys.argv[1:]]
+    )
+
+STEP = float(os.environ.get("FAKE_AGENT_STEP_MS", "100")) / 1000
+MAIL = re.compile(r"You have \d+ orchestration messages?\b.*?Run `([^`]+)`")
+SESSION = str(uuid.uuid4())
+
+
+def hooks_from(argv):
+    out = {}
+    values = [argv[i + 1] for i, a in enumerate(argv[:-1]) if a in ("-c", "--config")]
+    for v in values:
+        key, _, body = v.partition("=")
+        m = re.fullmatch(r"hooks\.([A-Za-z]+)", key)
+        command = re.search(r'command="((?:[^"\\]|\\.)*)"', body)
+        if m and command:
+            out[m.group(1)] = command.group(1).replace('\\"', '"').replace("\\\\", "\\")
+    return out
+
+
+HOOKS = hooks_from(sys.argv)
+ARGS = [a for a in sys.argv[1:]]
+PROMPT_ARG = (
+    ARGS[ARGS.index("--") + 1] if "--" in ARGS and ARGS.index("--") + 1 < len(ARGS) else None
+)
+
+
+def hook(event, **payload):
+    command = HOOKS.get(event)
+    if not command:
+        return None
+    data = {"hook_event_name": event, "session_id": SESSION, "cwd": os.getcwd(), **payload}
+    env = dict(os.environ)
+    env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+    try:
+        r = subprocess.run(
+            ["/bin/sh", "-c", command],
+            input=json.dumps(data).encode(),
+            capture_output=True,
+            env=env,
+            timeout=140,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    try:
+        return json.loads(r.stdout) if r.stdout.strip() else None
+    except ValueError:
+        return None
+
+
+def out(text):
+    sys.stdout.write(text.replace("\n", "\r\n"))
+    sys.stdout.flush()
+
+
+class Keys:
+    """Keys from the terminal, in cbreak mode so Esc arrives at once."""
+
+    def __init__(self):
+        self.fd = sys.stdin.fileno()
+        self.saved = termios.tcgetattr(self.fd)
+        tty.setcbreak(self.fd)
+        self.line = ""
+        self.queued = []
+        self.escaped = False
+
+    def restore(self):
+        termios.tcsetattr(self.fd, termios.TCSADRAIN, self.saved)
+
+    def pump(self, wait):
+        """Read what is there for up to `wait` seconds: lines go to queued, Esc sets escaped."""
+        end = time.time() + wait
+        while True:
+            left = max(0.0, end - time.time())
+            ready, _, _ = select.select([self.fd], [], [], left)
+            if not ready:
+                return
+            data = os.read(self.fd, 4096)
+            if not data:
+                raise EOFError
+            text = data.decode(errors="replace")
+            text = text.replace("\x1b[200~", "").replace("\x1b[201~", "")
+            i = 0
+            while i < len(text):
+                ch = text[i]
+                if ch == "\x1b":
+                    if i + 1 < len(text) and text[i + 1] in "[O":
+                        j = i + 2
+                        while j < len(text) and not text[j].isalpha() and text[j] != "~":
+                            j += 1
+                        i = j + 1
+                        continue
+                    self.escaped = True
+                elif ch in "\r\n":
+                    self.queued.append(self.line)
+                    self.line = ""
+                    out("\n")
+                elif ch == "\x7f":
+                    self.line = self.line[:-1]
+                elif ch >= " ":
+                    self.line += ch
+                    out(ch)
+                i += 1
+            if time.time() >= end:
+                return
+
+
+def run(command):
+    env = dict(os.environ)
+    env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+    r = subprocess.run(command, shell=True, capture_output=True, text=True, env=env)
+    return r.returncode, (r.stdout + r.stderr).strip()
+
+
+def turn(keys, prompt):
+    hook("UserPromptSubmit", prompt=prompt)
+    last = "ok"
+    mail = MAIL.search(prompt)
+    lines = [f"!bash {mail.group(1)}"] if mail else prompt.splitlines()
+    if mail:
+        out(f"mail: {prompt}\n")
+    for line in lines:
+        line = line.strip()
+        name, _, arg = line.partition(" ")
+        if name == "!work":
+            end = time.time() + float(arg or "1")
+            while time.time() < end:
+                keys.pump(0.05)
+                if keys.escaped:
+                    keys.escaped = False
+                    out("interrupted\n")
+                    hook("Interrupt", reason="stop")
+                    return
+            last = "worked"
+        elif name in ("!bash", "!perm"):
+            tool = {"tool_name": "Bash", "tool_input": {"command": arg}}
+            hook("PreToolUse", **tool)
+            if name == "!perm":
+                answer = hook("PermissionRequest", **tool)
+                decision = ((answer or {}).get("hookSpecificOutput") or {}).get("decision") or {}
+                if decision.get("behavior") == "deny":
+                    out(f"denied: {decision.get('message') or ''}\n")
+                    last = "denied"
+                    continue
+                if decision.get("behavior") != "allow":
+                    out(f"Allow command?\n  {arg}\nPress enter to confirm or esc to cancel\n")
+                    keys.escaped, before = False, len(keys.queued)
+                    while not keys.escaped and len(keys.queued) == before:
+                        keys.pump(0.05)
+                    if keys.escaped:
+                        keys.escaped = False
+                        out("cancelled\n")
+                        hook("Interrupt", reason="permission_denied")
+                        return
+                    keys.queued.pop()
+            code, text = run(arg)
+            out(f"$ {arg}\n{text}\n")
+            hook("PostToolUse", **tool, tool_response=text[:2000])
+            last = text.splitlines()[-1] if text else f"exit {code}"
+        time.sleep(STEP)
+    out(f"{last}\n")
+    hook("Stop", last_assistant_message=last)
+
+
+def main():
+    keys = Keys()
+    try:
+        out("fake hooked agent\n")
+        hook("SessionStart", source="startup")
+        if PROMPT_ARG:
+            keys.queued.append(PROMPT_ARG)
+        while True:
+            if not keys.queued:
+                out("> ")
+                if keys.line:
+                    out(keys.line)
+                while not keys.queued:
+                    keys.pump(0.05)
+                    keys.escaped = False
+            turn(keys, keys.queued.pop(0))
+    except (EOFError, KeyboardInterrupt):
+        return 0
+    finally:
+        keys.restore()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

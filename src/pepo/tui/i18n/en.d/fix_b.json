@@ -1,0 +1,4 @@
+{
+  "fixb.daemon_old": "pepo's daemon is older than this app. Restart it: pepo daemon stop, then pepo daemon start.",
+  "fixb.guide.description": "Finish the onboarding checklist for core pepo workflows."
+}

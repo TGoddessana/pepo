@@ -1,0 +1,20 @@
+# Managed by pepo. Do not edit; changes may be overwritten.
+# Ported from stablyai/orca @ 19f0a42 (src/main/hermes/hermes-managed-plugin-source.ts), MIT License, Copyright (c) Stably AI.
+# Changed for pepo: names, and the hook transport (a Unix socket instead of loopback HTTP).
+# See THIRD_PARTY_NOTICES.md in the pepo repository.
+name: pepo-status
+version: 1.0.0
+description: "Reports Hermes Agent lifecycle events to pepo."
+author: "pepo"
+kind: standalone
+provides_hooks:
+  - on_session_start
+  - pre_llm_call
+  - post_llm_call
+  - pre_tool_call
+  - post_tool_call
+  - pre_approval_request
+  - post_approval_response
+  - on_session_end
+  - on_session_finalize
+  - on_session_reset

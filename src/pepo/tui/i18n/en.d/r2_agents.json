@@ -1,0 +1,12 @@
+{
+ "agents.acp.shared.title": "{agent} one process for chats",
+ "agents.acp.shared.on": "On",
+ "agents.acp.shared.off": "Off",
+ "agents.acp.shared.description": "Chats you start with {agent} share one {agent} process, each as its own session. Workers and bot chats always get their own. Off by default.",
+ "agents.acp.models.button": "Show {agent} models",
+ "agents.acp.models.title": "{agent} models (Enter copies the id)",
+ "agents.acp.models.asking": "Asking {agent} for its models",
+ "agents.acp.models.failed": "Could not list {agent}'s models: {detail}",
+ "agents.acp.models.none_detail": "it named none",
+ "agents.acp.models.copied": "Copied {model}"
+}

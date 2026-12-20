@@ -1,0 +1,15 @@
+{
+  "_comment": "v2.6 Bots UI shared words (main). orca: tmp/orca/src/renderer/src/i18n/locales/en.json featureTips.botsTeammate.*, bots.section.*, bots.templates.*, sidebar.cardSlot.*",
+  "bots_ui.state.working": "Working",
+  "bots_ui.state.needs_you": "Needs you",
+  "bots_ui.state.resting": "Resting",
+  "bots_ui.state.paused": "Paused",
+  "bots_ui.state_short.working": "working",
+  "bots_ui.state_short.needs_you": "needs you",
+  "bots_ui.state_short.resting": "resting",
+  "bots_ui.state_short.paused": "paused",
+  "bots_ui.intro.title": "Your AI teammate",
+  "bots_ui.intro.line1": "A bot takes on one job. Ask it from Slack, Telegram or GitHub and it answers there.",
+  "bots_ui.intro.line2": "Give it a schedule and it works on its own. When it is stuck, it asks you here.",
+  "bots_ui.new_bot": "New bot"
+}

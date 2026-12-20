@@ -1,0 +1,50 @@
+ pepo                                                                                                                                                                              ● 2 need you   17:43
+                                  1 scout                                                                                                                           Home   Source Control   Checks
+ BOTS                         2  scout · Home Chat                                                                                                         ✓ done   Ports   Explorer
+▌ ? scout
+   ○ Home Chat                   you                                                                  17:43                                                        2 need you · 1 in progress
+   ○ # release-room (room)         !think The owner wants the rounding fixed; ask which branch first.
+ ○ nova                     now    !bash pepo bot item add --title 'Fix checkout total rounding' --done-means                                                      NEEDS YOU                          2
+                                   'cart tests pass on 0.005 totals'                                                                                               ? #2 Which branch should the ho… now
+ GROUPS                       1    !bash pepo bot item add --title 'Hotfix branch' --status planned                                                                ! Fake Agent needs permission for B…
+ # release-room          2 bots    !bash pepo bot item set 2 --status needs-you --comment 'release/2.3
+                                   shipped Tuesday. main already has the new pricing code.' --ask 'Which                                                           IN PROGRESS                        1
+ PROJECTS                     1    branch should the hotfix target?' --option 'release/2.3 | only the                                                              ● #1 Fix checkout total rounding now
+ acme-web                    3     affected production line' --option 'main | needs the pricing code reverted
+ ○ main                     now    first' --option 'both | two PRs, cherry-pick' --recommended 1                                                                   WAITING                            0
+   /private/var/folders/xf/6fq…    !bash pepo bot reply --text 'I will reproduce it, then hand the fix to a
+ ! flaky-cart               1 ?    worker.'                                                                                                                        SUGGESTIONS                        0
+   1 terminal                      !say Tracking #1. I asked you about the hotfix branch in #2.                                                                    Suggestions arrive later.
+   ! fake · needs permissi… now
+ ✓ fix-rounding             now  scout                                                                17:43
+   checkout totals off by a ce…    ∴ thinking
+   ✓ fake · done            now    ▸ 4 tool calls · Bash
+                                   I will reproduce it, then hand the fix to a worker.
+                                   Tracking #1. I asked you about the hotfix branch in #2.
+                                   worked 0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                  Ask anything · @ mention · / commands
+                                  bypass permissions ▾   default model   esc interrupt
+  ^K  search    ^N  new workspace    Enter  open    ^L  panel    ?  help                                                                                                         ! 2 need you  ○ daemon

@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+"""Fake `codex app-server` for tests: no tokens, no network. It speaks the part of the app-server
+protocol pepo uses (codex-cli 0.178.0 shapes: JSON objects one per line, no "jsonrpc" member):
+
+  initialize, initialized, thread/start, thread/resume, turn/start, turn/steer, turn/interrupt,
+  hooks/list, and the notifications and approval requests of a turn.
+
+It is started like the real one: `fake-codex-app-server [root options] app-server`.
+
+Each user message is a script, one directive per line (the language of pepo.chat.fake):
+
+  !say <text>          an agentMessage item
+  !think <text>        a reasoning item
+  !bash <command>      a commandExecution item. Asks first (item/commandExecution/requestApproval)
+                       unless the thread's approvalPolicy is "never" or the command was accepted
+                       for the session; on accept it really runs the command with /bin/sh in the
+                       thread's cwd and reports its output and exit code
+  !edit <path>|<text>  a fileChange item that writes <text> to <path>; asks first
+                       (item/fileChange/requestApproval) unless approvalPolicy is "never"
+  !perm <reason>       item/permissions/requestApproval for network access
+  !ask <q>|<a>|<b>     item/tool/requestUserInput with one question and options a, b ...
+  !form <msg>|<field>  mcpServer/elicitation/request, a form with one string field
+  !sleep <seconds>     wait (to test interrupt and queued sends)
+  !fail <message>      end the turn as failed
+  !exit                the process dies in the middle of the turn
+  !turns               says how many turns the thread had before this one
+
+A message with no directive line gets "echo: <text>". turn/steer text comes back as an
+agentMessage "heard: <text>". Threads are kept in $FAKE_CODEX_HOME (default
+$PEPO_HOME/fake-codex) so thread/resume works across processes; a resumed thread says how many
+turns it had. With FAKE_CODEX_PROBE=<file> the argv and the thread parameters are written there.
+"""
+
+import asyncio
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import uuid
+
+
+def home():
+    base = os.environ.get("FAKE_CODEX_HOME")
+    if not base:
+        base = os.path.join(os.environ.get("PEPO_HOME") or "/tmp", "fake-codex")
+    os.makedirs(base, exist_ok=True)
+    return base
+
+
+def probe(**data):
+    path = os.environ.get("FAKE_CODEX_PROBE")
+    if not path:
+        return
+    try:
+        with open(path) as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        old = {}
+    old.update(data)
+    with open(path, "w") as f:
+        json.dump(old, f)
+
+
+DIRECTIVES = ("say", "think", "bash", "edit", "perm", "ask", "form", "sleep", "fail", "exit", "turns")
+
+
+def parse_script(text):
+    steps = []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s.startswith("!"):
+            continue
+        name, _, arg = s[1:].partition(" ")
+        if name in DIRECTIVES:
+            steps.append((name, arg.strip()))
+    return steps or [("echo", text)]
+
+
+def session_flag_hooks(argv):
+    """`-c hooks.<Event>=[...]` and `-c hooks.state={...}` of the command line, as hooks/list
+    reports them: untrusted until hooks.state names the hook's hash."""
+    hooks, state = [], ""
+    values = [argv[i + 1] for i, a in enumerate(argv[:-1]) if a in ("-c", "--config")]
+    for v in values:
+        if v.startswith("hooks.state="):
+            state = v.partition("=")[2]
+    for v in values:
+        key, _, body = v.partition("=")
+        if key == "hooks.state":
+            continue
+        m = re.fullmatch(r"hooks\.([A-Za-z]+)", key)
+        if not m:
+            continue
+        event = m.group(1)
+        snake = re.sub(r"(?<!^)([A-Z])", r"_\1", event).lower()
+        command = re.search(r'command="((?:[^"\\]|\\.)*)"', body)
+        digest = "sha256:" + hashlib.sha256(body.encode()).hexdigest()
+        hook_key = f"/<session-flags>/config.toml:{snake}:0:0"
+        trusted = f'"{hook_key}"={{trusted_hash="{digest}"}}' in state
+        hooks.append(
+            {
+                "key": hook_key,
+                "eventName": event[0].lower() + event[1:],
+                "handlerType": "command",
+                "command": command.group(1) if command else "",
+                "source": "sessionFlags",
+                "sourcePath": "/<session-flags>/config.toml",
+                "currentHash": digest,
+                "enabled": True,
+                "trustStatus": "trusted" if trusted else "untrusted",
+            }
+        )
+    return hooks
+
+
+class Server:
+    def __init__(self):
+        self.out_lock = asyncio.Lock()
+        self.pending = {}
+        self.next_id = 0
+        self.thread = None
+        self.turn_task = None
+        self.turn_id = None
+        self.session_allowed = set()
+        self.steered = asyncio.Queue()
+
+    # ---------------------------------------------------------------- wire
+
+    def write(self, msg):
+        sys.stdout.write(json.dumps(msg) + "\n")
+        sys.stdout.flush()
+
+    def notify(self, method, params):
+        self.write({"method": method, "params": params})
+
+    async def ask(self, method, params):
+        self.next_id += 1
+        rid = f"srv-{self.next_id}"
+        fut = asyncio.get_running_loop().create_future()
+        self.pending[rid] = fut
+        self.write({"id": rid, "method": method, "params": params})
+        try:
+            res = await fut
+        finally:
+            self.pending.pop(rid, None)
+        if self.thread:  # as the real server: every settled request is announced
+            self.notify("serverRequest/resolved", {"threadId": self.thread["id"], "requestId": rid})
+        return res
+
+    # ---------------------------------------------------------------- threads
+
+    def thread_file(self, tid):
+        return os.path.join(home(), f"{tid}.json")
+
+    def save_thread(self):
+        with open(self.thread_file(self.thread["id"]), "w") as f:
+            json.dump(self.thread, f)
+
+    def open_thread(self, params, resume=None):
+        if resume:
+            try:
+                with open(self.thread_file(resume)) as f:
+                    self.thread = json.load(f)
+            except (OSError, ValueError):
+                return None
+        else:
+            self.thread = {"id": str(uuid.uuid4()), "turns": 0}
+        for key in ("cwd", "model", "approvalPolicy", "sandbox", "approvalsReviewer", "ephemeral"):
+            if params.get(key) is not None:
+                self.thread[key] = params[key]
+        self.thread["developerInstructions"] = params.get("developerInstructions")
+        self.thread["config"] = params.get("config") or {}
+        self.save_thread()
+        probe(thread=self.thread, resumed=bool(resume), argv=sys.argv[1:])
+        view = {"id": self.thread["id"], "turns": [], "status": {"type": "idle"}}
+        return {
+            "thread": view,
+            "model": self.thread.get("model") or "fake-codex-model",
+            "modelProvider": "fake",
+            "cwd": self.thread.get("cwd"),
+            "approvalPolicy": self.thread.get("approvalPolicy") or "on-request",
+            "approvalsReviewer": self.thread.get("approvalsReviewer") or "user",
+            "sandbox": {"type": "readOnly"},
+        }
+
+    # ---------------------------------------------------------------- requests from pepo
+
+    async def handle(self, msg):
+        method, params, rid = msg.get("method"), msg.get("params") or {}, msg.get("id")
+        if method is None:  # an answer to one of our requests
+            fut = self.pending.get(rid)
+            if fut is not None and not fut.done():
+                fut.set_result(msg.get("result") if "error" not in msg else {"_error": msg["error"]})
+            return
+        if rid is None:
+            return  # initialized
+        result = None
+        if method == "initialize":
+            probe(client=params.get("clientInfo"))
+            result = {
+                "userAgent": "fake-codex/0.178.0",
+                "codexHome": home(),
+                "platformFamily": "unix",
+                "platformOs": "test",
+            }
+        elif method == "config/read":
+            # what Codex answers: the effective config and, per key, the layer it came from.
+            # FAKE_CODEX_MCP='{"docs": "user"}' lists a server "docs" turned on by the user layer.
+            servers = json.loads(os.environ.get("FAKE_CODEX_MCP") or "{}")
+            result = {
+                "config": {"mcp_servers": {n: {"enabled": True} for n in servers}},
+                "origins": {f"mcp_servers.{n}.enabled": {"name": {"type": layer}} for n, layer in servers.items()},
+            }
+        elif method == "hooks/list":
+            cwds = params.get("cwds") or [os.getcwd()]
+            result = {"data": [{"cwd": c, "hooks": session_flag_hooks(sys.argv)} for c in cwds]}
+        elif method == "thread/start":
+            result = self.open_thread(params)
+            self.notify("thread/started", {"thread": result["thread"]})
+        elif method == "thread/resume":
+            result = self.open_thread(params, resume=params.get("threadId"))
+            if result is None:
+                err = {"code": -32600, "message": f"thread not found: {params.get('threadId')}"}
+                self.write({"id": rid, "error": err})
+                return
+        elif method == "turn/start":
+            self.turn_id = f"turn-{uuid.uuid4().hex[:8]}"
+            text = "".join(i.get("text", "") for i in params.get("input") or [])
+            self.write({"id": rid, "result": {"turn": {"id": self.turn_id, "status": "inProgress", "items": []}}})
+            self.turn_task = asyncio.get_running_loop().create_task(self.run_turn(self.turn_id, text))
+            return
+        elif method == "turn/steer":
+            text = "".join(i.get("text", "") for i in params.get("input") or [])
+            self.steered.put_nowait(text)
+            result = {"turnId": self.turn_id}
+        elif method == "turn/interrupt":
+            if self.turn_task is not None and not self.turn_task.done():
+                self.turn_task.cancel()
+            result = {}
+        else:
+            self.write({"id": rid, "error": {"code": -32601, "message": f"unknown method {method}"}})
+            return
+        self.write({"id": rid, "result": result})
+
+    # ---------------------------------------------------------------- a turn
+
+    def item(self, kind, turn_id, item):
+        self.notify(
+            f"item/{kind}",
+            {
+                "threadId": self.thread["id"],
+                "turnId": turn_id,
+                "item": item,
+                "startedAtMs" if kind == "started" else "completedAtMs": int(time.time() * 1000),
+            },
+        )
+
+    def say(self, turn_id, text):
+        item = {"type": "agentMessage", "id": f"msg-{uuid.uuid4().hex[:8]}", "text": text}
+        self.item("started", turn_id, {**item, "text": ""})
+        self.notify(
+            "item/agentMessage/delta",
+            {"threadId": self.thread["id"], "turnId": turn_id, "itemId": item["id"], "delta": text},
+        )
+        self.item("completed", turn_id, item)
+
+    def heard(self, turn_id):
+        while not self.steered.empty():
+            self.say(turn_id, f"heard: {self.steered.get_nowait()}")
+
+    def finish(self, turn_id, status, error=None):
+        self.notify(
+            "thread/tokenUsage/updated",
+            {
+                "threadId": self.thread["id"],
+                "turnId": turn_id,
+                "tokenUsage": {
+                    "last": {
+                        "inputTokens": 11,
+                        "cachedInputTokens": 3,
+                        "outputTokens": 7,
+                        "reasoningOutputTokens": 2,
+                        "totalTokens": 18,
+                    },
+                    "total": {
+                        "inputTokens": 11,
+                        "cachedInputTokens": 3,
+                        "outputTokens": 7,
+                        "reasoningOutputTokens": 2,
+                        "totalTokens": 18,
+                    },
+                },
+            },
+        )
+        turn = {"id": turn_id, "status": status, "items": [], "durationMs": 5}
+        if error:
+            turn["error"] = {"message": error}
+        self.notify("turn/completed", {"threadId": self.thread["id"], "turn": turn})
+
+    async def run_turn(self, turn_id, text):
+        tid = self.thread["id"]
+        self.notify("turn/started", {"threadId": tid, "turn": {"id": turn_id, "status": "inProgress", "items": []}})
+        before = int(self.thread.get("turns") or 0)
+        self.thread["turns"] = before + 1
+        self.save_thread()
+        ask = self.thread.get("approvalPolicy") != "never"
+        try:
+            for name, arg in parse_script(text):
+                self.heard(turn_id)
+                if name == "echo":
+                    self.say(turn_id, f"echo: {arg}")
+                elif name == "say":
+                    self.say(turn_id, arg)
+                elif name == "turns":
+                    self.say(turn_id, f"turns so far: {before}")
+                elif name == "think":
+                    self.item(
+                        "completed",
+                        turn_id,
+                        {"type": "reasoning", "id": f"r-{uuid.uuid4().hex[:6]}", "summary": [arg], "content": []},
+                    )
+                elif name == "sleep":
+                    await asyncio.sleep(float(arg or 1))
+                elif name == "fail":
+                    self.finish(turn_id, "failed", arg or "failed")
+                    return
+                elif name == "exit":
+                    os._exit(3)
+                elif name == "bash":
+                    if not await self.bash(turn_id, arg, ask):
+                        self.finish(turn_id, "interrupted")
+                        return
+                elif name == "edit":
+                    if not await self.edit(turn_id, arg, ask):
+                        self.finish(turn_id, "interrupted")
+                        return
+                elif name == "perm":
+                    res = await self.ask(
+                        "item/permissions/requestApproval",
+                        {
+                            "threadId": tid,
+                            "turnId": turn_id,
+                            "itemId": f"perm-{uuid.uuid4().hex[:6]}",
+                            "cwd": self.thread.get("cwd") or os.getcwd(),
+                            "reason": arg,
+                            "permissions": {"network": {"enabled": True}},
+                            "startedAtMs": int(time.time() * 1000),
+                        },
+                    )
+                    granted = bool((res or {}).get("permissions"))
+                    self.say(turn_id, f"permissions: {'granted' if granted else 'refused'} ({(res or {}).get('scope')})")
+                elif name == "ask":
+                    q, *opts = [p.strip() for p in arg.split("|")]
+                    res = await self.ask(
+                        "item/tool/requestUserInput",
+                        {
+                            "threadId": tid,
+                            "turnId": turn_id,
+                            "itemId": f"ask-{uuid.uuid4().hex[:6]}",
+                            "isBlocking": True,
+                            "questions": [
+                                {
+                                    "id": "q1",
+                                    "header": "Question",
+                                    "question": q,
+                                    "options": [{"label": o, "description": ""} for o in opts],
+                                }
+                            ],
+                        },
+                    )
+                    got = ((res or {}).get("answers") or {}).get("q1", {}).get("answers") or []
+                    self.say(turn_id, "answer: " + (", ".join(got) if got else "(none)"))
+                elif name == "form":
+                    msg, _, field = arg.partition("|")
+                    res = await self.ask(
+                        "mcpServer/elicitation/request",
+                        {
+                            "threadId": tid,
+                            "turnId": turn_id,
+                            "serverName": "fake-mcp",
+                            "mode": "form",
+                            "message": msg.strip(),
+                            "requestedSchema": {
+                                "type": "object",
+                                "properties": {(field.strip() or "value"): {"type": "string", "title": field.strip() or "Value"}},
+                            },
+                        },
+                    )
+                    self.say(turn_id, f"form: {(res or {}).get('action')} {json.dumps((res or {}).get('content'))}")
+            self.heard(turn_id)
+            self.finish(turn_id, "completed")
+        except asyncio.CancelledError:
+            self.finish(turn_id, "interrupted")
+
+    async def bash(self, turn_id, command, ask):
+        tid = self.thread["id"]
+        iid = f"cmd-{uuid.uuid4().hex[:8]}"
+        cwd = self.thread.get("cwd") or os.getcwd()
+        item = {
+            "type": "commandExecution",
+            "id": iid,
+            "command": command,
+            "cwd": cwd,
+            "commandActions": [{"type": "unknown", "command": command}],
+            "status": "inProgress",
+        }
+        self.item("started", turn_id, item)
+        if ask and command not in self.session_allowed:
+            res = await self.ask(
+                "item/commandExecution/requestApproval",
+                {
+                    "threadId": tid,
+                    "turnId": turn_id,
+                    "itemId": iid,
+                    "command": command,
+                    "cwd": cwd,
+                    "reason": "fake codex wants to run this",
+                    "startedAtMs": int(time.time() * 1000),
+                },
+            )
+            decision = (res or {}).get("decision")
+            if decision == "acceptForSession":
+                self.session_allowed.add(command)
+            elif decision == "decline":
+                self.item("completed", turn_id, {**item, "status": "declined"})
+                await asyncio.sleep(0.05)  # a reason may follow as turn/steer
+                return True
+            elif decision != "accept":
+                self.item("completed", turn_id, {**item, "status": "declined"})
+                return False
+        # like Codex: a command gets the process environment without secret-looking names, then
+        # the thread's shell_environment_policy.set.* on top
+        env = {k: v for k, v in os.environ.items() if "TOKEN" not in k and "SECRET" not in k}
+        env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+        for key, value in (self.thread.get("config") or {}).items():
+            if key.startswith("shell_environment_policy.set."):
+                env[key.rsplit(".", 1)[1]] = value
+        proc = await asyncio.create_subprocess_shell(
+            command,
+            cwd=cwd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            env=env,
+        )
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), 60)
+        except asyncio.CancelledError:
+            proc.kill()
+            self.item("completed", turn_id, {**item, "status": "failed", "aggregatedOutput": "interrupted"})
+            raise
+        self.item(
+            "completed",
+            turn_id,
+            {
+                **item,
+                "status": "completed" if proc.returncode == 0 else "failed",
+                "exitCode": proc.returncode,
+                "aggregatedOutput": out.decode(errors="replace"),
+            },
+        )
+        return True
+
+    async def edit(self, turn_id, arg, ask):
+        tid = self.thread["id"]
+        path, _, text = arg.partition("|")
+        path = path.strip()
+        full = path if os.path.isabs(path) else os.path.join(self.thread.get("cwd") or os.getcwd(), path)
+        iid = f"patch-{uuid.uuid4().hex[:8]}"
+        item = {
+            "type": "fileChange",
+            "id": iid,
+            "status": "inProgress",
+            "changes": [{"path": full, "kind": {"type": "add"}, "diff": text}],
+        }
+        self.item("started", turn_id, item)
+        if ask:
+            res = await self.ask(
+                "item/fileChange/requestApproval",
+                {"threadId": tid, "turnId": turn_id, "itemId": iid, "reason": "write the file", "startedAtMs": 0},
+            )
+            decision = (res or {}).get("decision")
+            if decision not in ("accept", "acceptForSession"):
+                self.item("completed", turn_id, {**item, "status": "declined"})
+                if decision == "decline":
+                    await asyncio.sleep(0.05)
+                return decision == "decline"
+        with open(full, "w") as f:
+            f.write(text)
+        self.item("completed", turn_id, {**item, "status": "completed"})
+        return True
+
+
+async def main():
+    if "app-server" not in sys.argv[1:]:
+        sys.stdout.write("fake-codex-app-server 0.178.0\n")
+        return 0
+    probe(argv=sys.argv[1:])
+    server = Server()
+    loop = asyncio.get_running_loop()
+    reader = asyncio.StreamReader(limit=2**26)
+    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
+    tasks = set()
+    while True:
+        line = await reader.readline()
+        if not line:
+            break
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        task = loop.create_task(server.handle(msg))
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(asyncio.run(main()))
+    except (KeyboardInterrupt, BrokenPipeError):
+        sys.exit(0)

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>05. TUI 디자인: 더 읽기 쉽게</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#fff; --ink:#1f2328; --muted:#59636e; --line:#d1d9e0;
+  --keep:#1a7f37; --keep-bg:#dafbe1; --drop:#cf222e; --drop-bg:#ffebe9;
+  --talk:#9a6700; --talk-bg:#fff8c5; --pick:#0969da; --pick-bg:#ddf4ff;
+  --term-bg:#0d1117; --term-ink:#c9d1d9;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif}
+header.top{position:sticky;top:0;z-index:10;background:#24292f;color:#fff;padding:10px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header.top b{font-size:16px;letter-spacing:.5px}
+header.top a{color:#c9d1d9;text-decoration:none;font-size:14px;padding:3px 8px;border-radius:6px}
+header.top a.on,header.top a:hover{background:#3d444d;color:#fff}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+h1{font-size:28px;margin:6px 0 16px}
+h2{font-size:22px;margin:44px 0 12px;padding-top:12px;border-top:2px solid var(--line)}
+h3{font-size:17px;margin:26px 0 8px}
+p{margin:8px 0}
+code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#eff1f3;padding:1px 5px;border-radius:4px}
+a{color:var(--pick)}
+.summary{background:var(--pick-bg);border:1px solid #9cd0ff;border-left:6px solid var(--pick);border-radius:10px;padding:14px 18px;margin:0 0 22px}
+.summary h4{margin:0 0 6px;font-size:14px;color:var(--pick)}
+.summary ul{margin:0;padding-left:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.stat{font-size:26px;font-weight:700}
+.stat small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid var(--line);padding:6px 9px;vertical-align:top;text-align:left}
+th{background:#f0f3f6;font-weight:600;position:sticky;top:46px}
+td code{font-size:12px;word-break:break-all}
+tr.keep td:first-child{border-left:5px solid var(--keep)}
+tr.drop td:first-child{border-left:5px solid var(--drop)}
+tr.talk td:first-child{border-left:5px solid var(--talk)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.tag.keep{background:var(--keep-bg);color:var(--keep)}
+.tag.drop{background:var(--drop-bg);color:var(--drop)}
+.tag.talk{background:var(--talk-bg);color:var(--talk)}
+.tag.pick{background:var(--pick);color:#fff}
+.tag.fact{background:#eaeef2;color:#424a53}
+.tag.guess{background:#fbefff;color:#8250df}
+.pick-col{background:var(--pick-bg)!important;outline:2px solid var(--pick);outline-offset:-2px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.mermaid{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;overflow:auto;text-align:center}
+.note{font-size:13px;color:var(--muted)}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout.warn{background:var(--talk-bg);border-color:#d4a72c}
+.callout.bad{background:var(--drop-bg);border-color:#ff8182}
+.callout.good{background:var(--keep-bg);border-color:#4ac26b}
+/* terminal mockups */
+.term{background:var(--term-bg);color:var(--term-ink);border-radius:10px;margin:14px 0;box-shadow:0 6px 24px rgba(0,0,0,.18);overflow:hidden}
+.term .bar{background:#22272e;padding:7px 12px;font:12px ui-monospace,Menlo,monospace;color:#8b949e;display:flex;gap:6px;align-items:center}
+.term .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.term pre{margin:0;padding:12px 14px;font:13px/1.18 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;white-space:pre}
+.term .k{background:#c9d1d9;color:#0d1117;padding:0;border-radius:2px;font-weight:700}
+.c-g{color:#3fb950}.c-y{color:#d29922}.c-r{color:#f85149}.c-b{color:#58a6ff}.c-m{color:#bc8cff}.c-d{color:#6e7681}.c-w{color:#f0f6fc;font-weight:700}.c-c{color:#39c5cf}
+.sel{background:#1f6feb55}
+.score td,.score th{text-align:center}
+.score td:first-child,.score th:first-child{text-align:left}
+.bar-cell{position:relative}
+.toc a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;text-decoration:none;color:var(--ink)}
+.toc a:hover{border-color:var(--pick)}
+.toc a b{color:var(--pick)}
+
+/* readable TUI mockups (background-separated panes) */
+.tui{background:#0f1115;color:#c9d1d9;border-radius:10px;overflow:hidden;margin:14px 0;width:max-content;box-shadow:0 6px 24px rgba(0,0,0,.18);
+  font:13px/1.38 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;max-width:100%;overflow-x:auto}
+.tui-cap{background:#22272e;padding:6px 12px;font-size:12px;color:#8b949e;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
+.tui-top,.tui-bot{background:#1b1f26;white-space:pre;padding:3px 0}
+.tui-body{display:flex;align-items:flex-start}
+.pane{white-space:pre;padding:8px 1ch;box-sizing:border-box;flex:none}
+.p-side{background:#151a21}.p-main{background:#0f1115}
+.p-card{background:#1b2129;border-radius:8px;margin:12px 2ch}
+.gap{flex:none}
+.ln{display:block}
+.ln.sel{background:#1f2d3d;box-shadow:inset 3px 0 0 #6cb6ff}
+.ln.hdr{color:#7d8590;font-weight:700}
+.ln.inp{background:#262c36;border-radius:4px;margin:3px 0;color:#8b949e}
+.t-g{color:#57ab5a}.t-y{color:#daaa3f}.t-r{color:#e5534b}.t-b{color:#6cb6ff}.t-m{color:#b083f0}.t-c{color:#39c5cf}
+.t-w{color:#f0f6fc;font-weight:700}.t-d{color:#8b949e}.t-f{color:#5c6672}
+.t-k{background:#373e47;color:#e6edf3;border-radius:3px}
+.t-u{text-decoration:underline 2px #6cb6ff;text-underline-offset:4px}
+.ba{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+details{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+</style>
+
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({startOnLoad:true, securityLevel:'loose', theme:'base',
+  flowchart:{htmlLabels:true, curve:'basis'}, sequence:{showSequenceNumbers:true, wrap:true},
+  themeVariables:{fontFamily:'-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif', fontSize:'14px',
+    primaryColor:'#ddf4ff', primaryBorderColor:'#0969da', primaryTextColor:'#1f2328', lineColor:'#59636e',
+    secondaryColor:'#fff8c5', tertiaryColor:'#f6f8fa', critBkgColor:'#ffd8d3', critBorderColor:'#cf222e', taskTextDarkColor:'#1f2328'}});
+</script>
+
+</head><body>
+<header class="top"><b>pepo 1단계 분석</b><a href="index.html">개요</a><a href="01-orca-analysis.html">1. orca 분석</a><a href="02-bots.html">2. 봇</a><a href="03-decisions.html">3. 기술 결정</a><a href="04-revised-plan.html">4. 수정 계획</a><a href="05-tui-design.html" class=on>5. TUI 디자인</a><a href="06-mvp-plan.html">6. 1차 기획</a><a href="07-orchestration.html">7. 오케스트레이션</a><a href="08-settings.html">8. 설정과 온보딩</a><a href="09-p4.html">9. P4</a><a href="10-p5.html">10. P5 에이전트</a><a href="11-p5-accounts.html">11. P5 계정과 데이터</a><a href="12-packaging.html">12. 설치와 배포</a><span style="margin-left:auto;font-size:12px;color:#8b949e">기준: stablyai/orca @ 19f0a42 (2026-12-09)</span></header>
+<main>
+<h1>05. TUI 디자인: 더 읽기 쉽게</h1>
+
+<div class="summary"><h4>요약</h4><ul>
+<li>이전 목업은 박스 선, 괄호, 화살표가 많아서 <b>모든 글자가 똑같이 시끄러웠어요.</b></li>
+<li>새 스타일은 <b>영역을 선 대신 배경색으로 나눠요.</b> 한 줄에 강조색은 하나만 쓰고, 부가 정보는 흐리게 오른쪽에 정렬해요. 그룹 사이에는 빈 줄을 둬요.</li>
+<li>상태는 <b>기호 + 색 + 단어</b> 세 가지로 같이 보여 줘요. 색이 안 보여도 읽혀요.</li>
+<li>Textual이 원래 그리는 방식(패널 배경, 패딩, 테두리 없음)이라 구현 비용이 더 들지 않아요. 이 문서가 04의 목업보다 우선이에요.</li>
+</ul></div>
+
+<h2>1. 이전 목업에서 읽기 어려웠던 점</h2>
+<table>
+<tr><th>문제</th><th>왜 읽기 어렵나</th><th>새 규칙</th></tr>
+<tr><td>박스 선이 모든 패널을 감쌈</td><td>선이 글자만큼 눈에 띄고, 패널마다 양쪽 2칸을 차지함</td><td>배경색으로 영역 구분. 선은 쓰지 않음</td></tr>
+<tr><td>모든 줄이 같은 밝기</td><td>제목, 시간, 개수, 브랜치가 같은 무게로 보여서 훑어볼 수 없음</td><td>제목은 밝게, 부가 정보는 흐리게, 지난 것은 더 흐리게</td></tr>
+<tr><td>부가 정보가 제목 바로 뒤에 붙음</td><td>"#12 Fix checkout rounding 4m"에서 4m이 제목의 일부처럼 읽힘</td><td>부가 정보는 오른쪽 끝에 정렬</td></tr>
+<tr><td><code>[ ]</code>, <code>▾</code>, <code>│</code> 같은 장식</td><td>기호가 많을수록 진짜 신호(Needs you)가 묻힘</td><td>장식 기호는 빼고, 상태 기호만 남김</td></tr>
+<tr><td>섹션 제목과 항목이 같은 모양</td><td>"In progress (1)"과 항목이 구분되지 않음</td><td>섹션 제목은 굵은 회색 대문자 라벨 + 오른쪽에 개수</td></tr>
+<tr><td>하단 키 힌트 10개</td><td>아무것도 기억에 남지 않음</td><td>지금 포커스에서 쓸 수 있는 것만 5~6개</td></tr>
+</table>
+
+<h2>2. 같은 정보, 이전과 이후</h2>
+<div class="ba">
+<div><div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; 이전 · 테두리와 기호가 많은 버전</div><pre>┌─ Home 2 │ Connectors │ Chats │ ⋯ ──┐
+│ scout                         ⋯    │
+│ 2 need you · 1 working             │
+│ Runs on this computer              │
+│ [Needs you only] [All chats ▾]     │
+│▾ Needs you (2)                     │
+│  ? Permission · Bash  wk-flaky     │
+│  ? #14 Branch for hotfix?    2m    │
+│▾ In progress (1)                   │
+│  ● #12 Fix checkout rounding 4m    │
+│▾ Waiting (1)                       │
+│  ~ #13 CI on PR #880  until CI     │
+│▸ Planned 3  ▸ Snoozed 1            │
+│▸ Stale 2    ▸ Closed 14            │
+│ Project acme/web · secrets 1/2     │
+│▾ Automations                       │
+│  ▶ Triage new bugs  Next 13:00     │
+│  ▶ Morning digest   Next 09:00     │
+└────────────────────────────────────┘</pre></div></div>
+<div><div class="tui"><div class="tui-cap">이후 · 같은 정보</div><div class="tui-top"><span class="ln"> <span class="t-w">Home</span> <span class="t-y">2</span>               <span class="t-d">Connectors  Chats</span> </span></div><div class="tui-body"><div class="pane p-side" style="width:38ch"><span class="ln"> <span class="t-w">scout</span>                             <span class="t-f">⋯</span></span><span class="ln"> <span class="t-y">2 need you</span> <span class="t-f">·</span> <span class="t-g">1 working</span></span><span class="ln"> <span class="t-f">runs on this computer</span></span><span class="ln">&nbsp;</span><span class="ln hdr">NEEDS YOU                          <span class="t-y">2</span></span><span class="ln"> <span class="t-y">!</span> Permission · Bash        <span class="t-d">wk-flaky</span></span><span class="ln"> <span class="t-y">?</span> #14 Branch for hotfix?         <span class="t-d">2m</span></span><span class="ln">&nbsp;</span><span class="ln hdr">IN PROGRESS                        <span class="t-f">1</span></span><span class="ln"> <span class="t-g">●</span> #12 Fix checkout rounding      <span class="t-d">4m</span></span><span class="ln">&nbsp;</span><span class="ln hdr">WAITING                            <span class="t-f">1</span></span><span class="ln"> <span class="t-b">~</span> #13 CI on PR 880         <span class="t-d">until CI</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-f">planned 3 · snoozed 1 · stale 2</span></span><span class="ln"> <span class="t-f">closed 14</span></span><span class="ln">&nbsp;</span><span class="ln hdr">AUTOMATIONS</span><span class="ln"> ▶ Triage new bugs             <span class="t-d">13:00</span></span><span class="ln"> ▶ Morning digest              <span class="t-d">09:00</span></span></div></div><div class="tui-bot"><span class="ln"><span class="t-k"> Enter </span> <span class="t-d">open</span></span></div></div></div>
+</div>
+
+<h2>3. 원칙 10가지</h2>
+<table>
+<tr><th>#</th><th>원칙</th><th>Textual 구현</th></tr>
+<tr><td>1</td><td>영역은 배경색으로 나눔 (사이드바와 패널은 한 단계 밝게)</td><td><code>background: $panel</code>, <code>border: none</code></td></tr>
+<tr><td>2</td><td>여백 1칸, 그룹 사이 빈 줄 1개</td><td><code>padding: 0 1</code>, 섹션 사이 <code>margin-top: 1</code></td></tr>
+<tr><td>3</td><td>한 줄에 강조색 하나</td><td>행 위젯에서 상태 색만 Rich 스타일로</td></tr>
+<tr><td>4</td><td>3단계 밝기: 제목(밝게) / 부가 정보(흐리게) / 지난 것(더 흐리게)</td><td>테마 변수 <code>$text</code>, <code>$text-muted</code>, <code>$text-disabled</code></td></tr>
+<tr><td>5</td><td>부가 정보는 오른쪽 정렬</td><td>행을 <code>Horizontal</code>로 구성하고 오른쪽 <code>Label</code>은 <code>width: auto</code></td></tr>
+<tr><td>6</td><td>상태 = 기호 + 색 + 단어 (아래 표)</td><td>상태 표 하나를 모든 위젯이 공유</td></tr>
+<tr><td>7</td><td>포커스는 행 배경 + 왼쪽 파란 막대</td><td><code>ListItem.-highlight</code> 스타일, <code>border-left: outer $accent</code></td></tr>
+<tr><td>8</td><td>채팅은 말풍선 대신 화자 라벨 + 들여쓰기, 최대 폭 제한 (orca도 46rem)</td><td>메시지 컨테이너 <code>max-width: 72</code></td></tr>
+<tr><td>9</td><td>도구 호출, 시간, 지난 항목은 한 줄로 접고 흐리게</td><td><code>Collapsible</code></td></tr>
+<tr><td>10</td><td>하단 키 힌트는 포커스 기준 5~6개</td><td><code>Footer</code> + 위젯별 <code>BINDINGS</code></td></tr>
+</table>
+
+<h3>상태 표 (모든 화면 공통)</h3>
+<p class="note">orca의 상태 이름(<code>src/shared/agent-status/presentation/agent-list-status.ts</code>, <code>src/shared/bots/bot-item-groups.ts</code>)을 그대로 쓰고, 기호와 색을 하나로 고정해요.</p>
+<table>
+<tr><th>상태</th><th>기호</th><th>색</th><th>단어</th><th>쓰는 곳</th></tr>
+<tr><td>작업 중</td><td><code>●</code></td><td><span class="tag keep">초록</span></td><td>working, replying, in progress</td><td>에이전트, 봇, 아이템, 워커</td></tr>
+<tr><td>나를 기다림</td><td><code>!</code> (권한) / <code>?</code> (질문)</td><td><span class="tag talk">노랑</span></td><td>needs you, needs permission</td><td>어디서나 가장 먼저</td></tr>
+<tr><td>바깥을 기다림</td><td><code>~</code></td><td><span class="tag pick">파랑</span></td><td>waiting (until CI)</td><td>아이템</td></tr>
+<tr><td>끝남</td><td><code>✓</code></td><td>흐린 초록</td><td>done</td><td>에이전트, 아이템</td></tr>
+<tr><td>실패</td><td><code>✗</code></td><td><span class="tag drop">빨강</span></td><td>failed</td><td>에이전트, 워커, 자동화</td></tr>
+<tr><td>쉬는 중</td><td><code>○</code></td><td>더 흐리게</td><td>idle, paused, closed</td><td>봇, 작업 공간</td></tr>
+</table>
+
+<h2>4. 새 스타일 화면</h2>
+<h3>기본 작업 화면</h3>
+<p>사이드바 32칸 | 탭 영역 | 오른쪽 패널 38칸. 고른 worktree는 두 줄이 같이 강조돼요. 탭 줄에서는 현재 탭만 밑줄과 밝은 글자로 보여요.</p>
+<div class="tui"><div class="tui-cap">새 스타일 · 기본 작업 화면 (테두리 없이 배경색으로 영역 구분)</div><div class="tui-top"><span class="ln"> <span class="t-c">pepo</span>  <span class="t-d">acme/web ›</span> <span class="t-w">fix/rounding</span>                                                                                 <span class="t-y">● 2 need you</span>   <span class="t-d">12:41</span> </span></div><div class="tui-body"><div class="pane p-side" style="width:32ch"><span class="ln hdr">BOTS                         <span class="t-f">3</span></span><span class="ln"> <span class="t-g">●</span> scout            <span class="t-y">2 need you</span></span><span class="ln"> <span class="t-y">◐</span> reviewer           <span class="t-d">replying</span></span><span class="ln"> <span class="t-f">○ digest</span>               <span class="t-f">paused</span></span><span class="ln">&nbsp;</span><span class="ln hdr">PROJECTS                     <span class="t-f">+</span></span><span class="ln"> <span class="t-d">acme/web</span></span><span class="ln sel"> <span class="t-g">●</span> <span class="t-w">fix/rounding</span>         <span class="t-d">PR 881</span></span><span class="ln sel">   <span class="t-d">claude · editing total.ts</span></span><span class="ln"> <span class="t-y">!</span> flaky-cart                 </span><span class="ln">    <span class="t-y">codex · needs permission</span></span><span class="ln"> <span class="t-g">✓</span> zod-v4                     </span><span class="ln">    <span class="t-f">claude · done 12m ago</span></span><span class="ln"> <span class="t-f">○ docs-typo</span>                  </span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-d">acme/api</span>                  <span class="t-f">3 ›</span></span><span class="ln"> <span class="t-d">infra</span>                     <span class="t-f">1 ›</span></span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-f">⌕ search  ^K</span></span></div><div class="pane p-main" style="width:62ch"><span class="ln"><span class="t-u"><span class="t-w"> claude · fix/rounding </span></span>   <span class="t-d">zsh</span>   <span class="t-d">diff</span>   <span class="t-f">+</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-m">*</span> <span class="t-w">Claude Code</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-d">&gt;</span> fix the checkout rounding bug, test first</span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-g">●</span> Update(src/cart/total.ts)</span><span class="ln">   <span class="t-f">└ 3 additions, 1 removal</span></span><span class="ln"> <span class="t-g">●</span> Bash(pnpm vitest run cart)</span><span class="ln">   <span class="t-f">└</span> <span class="t-g">42 passed</span> <span class="t-f">(1.2s)</span></span><span class="ln"> <span class="t-g">●</span> Now I'll open the pull request.</span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-y">* Working… 12s</span>  <span class="t-f">esc to interrupt</span></span><span class="ln">&nbsp;</span><span class="ln inp"> &gt; _</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span></div><div class="pane p-side" style="width:38ch"><span class="ln hdr">SOURCE CONTROL</span><span class="ln"> <span class="t-b">fix/rounding</span>                  <span class="t-d">↑2 ↓0</span></span><span class="ln">&nbsp;</span><span class="ln inp"> fix(cart): round half-up_</span><span class="ln"> <span class="t-k"> Commit </span>  <span class="t-d">AI message · Create PR</span></span><span class="ln">&nbsp;</span><span class="ln hdr">STAGED                             <span class="t-f">1</span></span><span class="ln"> <span class="t-y">M</span>  src/cart/total.ts</span><span class="ln">&nbsp;</span><span class="ln hdr">CHANGES                            <span class="t-f">2</span></span><span class="ln"> <span class="t-y">M</span>  src/cart/total.test.ts</span><span class="ln"> <span class="t-g">A</span>  src/cart/round.ts</span><span class="ln">&nbsp;</span><span class="ln hdr">NOTES                              <span class="t-f">1</span></span><span class="ln"> total.ts:41</span><span class="ln">   <span class="t-d">use banker's rounding?</span></span><span class="ln"> <span class="t-f">send to agent  ^Enter</span></span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span></div></div><div class="tui-bot"><span class="ln"><span class="t-k"> ^K </span> <span class="t-d">search</span>  <span class="t-k"> ^N </span> <span class="t-d">new workspace</span>  <span class="t-k"> Enter </span> <span class="t-d">attach</span>  <span class="t-k"> d </span> <span class="t-d">diff</span>  <span class="t-k"> ^L </span> <span class="t-d">panel</span>  <span class="t-k"> ? </span> <span class="t-d">help</span></span></div></div>
+<h3>봇 화면</h3>
+<p>Home 패널은 orca 순서(Needs you → In progress → Waiting → 접힌 나머지 → Automations → Suggestions)를 그대로 따라요. 다만 접힌 그룹은 한 줄짜리 흐린 요약으로 바꿨어요.</p>
+<div class="tui"><div class="tui-cap">새 스타일 · 봇 화면 (말풍선 대신 화자 라벨, 메타는 흐리게 오른쪽)</div><div class="tui-top"><span class="ln"> <span class="t-c">pepo</span>  <span class="t-d">bots ›</span> <span class="t-w">scout</span>                                                                               <span class="t-w">Home</span> <span class="t-y">2</span>  <span class="t-d">Connectors  Chats  People</span> </span></div><div class="tui-body"><div class="pane p-side" style="width:32ch"><span class="ln hdr">BOTS                         <span class="t-f">+</span></span><span class="ln sel"> <span class="t-g">●</span> <span class="t-w">scout</span>                 <span class="t-d">12:41</span></span><span class="ln sel">   <span class="t-d">fixing checkout rounding</span></span><span class="ln">    Home Chat</span><span class="ln">    #eng · rounding   <span class="t-g">replying</span></span><span class="ln">      <span class="t-g">●</span> <span class="t-d">wk-checkout</span>         <span class="t-f">4m</span></span><span class="ln">    <span class="t-f">Morning digest</span>      <span class="t-f">closed</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-y">◐</span> reviewer              <span class="t-d">10:47</span></span><span class="ln">    <span class="t-y">waiting for you</span></span><span class="ln"> <span class="t-f">○ digest</span>               <span class="t-f">paused</span></span><span class="ln">&nbsp;</span><span class="ln hdr">GROUPS</span><span class="ln"> # release-room         <span class="t-f">3 bots</span></span><span class="ln">&nbsp;</span><span class="ln hdr">PROJECTS                     <span class="t-f">›</span></span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span></div><div class="pane p-main" style="width:62ch"><span class="ln"> <span class="t-w">scout</span>  <span class="t-f">·</span>  #eng · rounding bug</span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-b">Maya</span> <span class="t-f">via Slack</span>                                        <span class="t-f">10:31</span></span><span class="ln">   Checkout totals are off by one cent on 0.005.</span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-g">scout</span>                                                 <span class="t-f">10:31</span></span><span class="ln">   I'll reproduce it, then hand the fix to a worker.</span><span class="ln">   <span class="t-f">▸ 3 tool calls · read, test, search</span></span><span class="ln">   <span class="t-b">◇ #12 Fix checkout total rounding</span> <span class="t-d">· in progress</span></span><span class="ln">   Started <span class="t-w">wk-checkout</span> on a new branch. I'll post</span><span class="ln">   the PR here when checks pass.</span><span class="ln">   <span class="t-f">worked 1m 12s</span></span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln hdr">WORKERS  <span class="t-g">1 running</span>                                  <span class="t-f">stop all</span></span><span class="ln">   <span class="t-g">●</span> wk-checkout   <span class="t-d">claude · fix/rounding</span>                  <span class="t-f">4m</span></span><span class="ln">&nbsp;</span><span class="ln inp"> Ask anything · @ mention · / commands</span><span class="ln"> <span class="t-y">ask for approval ▾</span>   <span class="t-d">sonnet · high</span>                  <span class="t-f">ctx 41%</span></span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span></div><div class="pane p-side" style="width:38ch"><span class="ln"> <span class="t-w">scout</span>                             <span class="t-f">⋯</span></span><span class="ln"> <span class="t-y">2 need you</span> <span class="t-f">·</span> <span class="t-g">1 working</span></span><span class="ln"> <span class="t-f">runs on this computer</span></span><span class="ln">&nbsp;</span><span class="ln hdr">NEEDS YOU                          <span class="t-y">2</span></span><span class="ln"> <span class="t-y">!</span> Permission · Bash        <span class="t-d">wk-flaky</span></span><span class="ln"> <span class="t-y">?</span> #14 Branch for hotfix?         <span class="t-d">2m</span></span><span class="ln">&nbsp;</span><span class="ln hdr">IN PROGRESS                        <span class="t-f">1</span></span><span class="ln"> <span class="t-g">●</span> #12 Fix checkout rounding      <span class="t-d">4m</span></span><span class="ln">&nbsp;</span><span class="ln hdr">WAITING                            <span class="t-f">1</span></span><span class="ln"> <span class="t-b">~</span> #13 CI on PR 880         <span class="t-d">until CI</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-f">planned 3 · snoozed 1 · stale 2</span></span><span class="ln"> <span class="t-f">closed 14</span></span><span class="ln">&nbsp;</span><span class="ln hdr">AUTOMATIONS</span><span class="ln"> ▶ Triage new bugs             <span class="t-d">13:00</span></span><span class="ln"> ▶ Morning digest              <span class="t-d">09:00</span></span><span class="ln">&nbsp;</span><span class="ln hdr">SUGGESTIONS                    <span class="t-g">2 new</span></span><span class="ln"> Review PR 877                 <span class="t-b">start</span></span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span></div></div><div class="tui-bot"><span class="ln"><span class="t-k"> Tab </span> <span class="t-d">focus</span>  <span class="t-k"> Enter </span> <span class="t-d">open item</span>  <span class="t-k"> @ </span> <span class="t-d">mention</span>  <span class="t-k"> ^J </span> <span class="t-d">chat/terminal</span>  <span class="t-k"> ^L </span> <span class="t-d">panel</span>  <span class="t-k"> ? </span> <span class="t-d">help</span></span></div></div>
+<h3>질문 카드와 권한 카드</h3>
+<p>선택지마다 숫자 키 배지와 흐린 설명 한 줄을 붙였어요. 추천 답은 초록 단어로만 표시해요.</p>
+<div class="tui"><div class="tui-cap">새 스타일 · 질문 카드와 권한 카드 (선택지는 숫자 키 배지 + 설명 한 줄)</div><div class="tui-top"><span class="ln"> <span class="t-c">pepo</span>  <span class="t-d">needs you</span>                                                                                                          <span class="t-y">2 waiting</span> </span></div><div class="tui-body"><div class="pane p-card" style="width:62ch"><span class="ln"> <span class="t-y">scout needs you</span>                   <span class="t-f">item 14 · question 1 of 2</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-w">Which branch should the hotfix target?</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-d">release/2.3 shipped Tuesday. main already has the</span></span><span class="ln"> <span class="t-d">new pricing code.</span></span><span class="ln">&nbsp;</span><span class="ln sel">  <span class="t-k"> 1 </span>  release/2.3                               <span class="t-g">recommended</span></span><span class="ln sel">      <span class="t-d">only the affected production line</span></span><span class="ln">  <span class="t-k"> 2 </span>  main</span><span class="ln">       <span class="t-f">needs the pricing code reverted first</span></span><span class="ln">  <span class="t-k"> 3 </span>  both</span><span class="ln">       <span class="t-f">two PRs, cherry-pick</span></span><span class="ln">  <span class="t-k"> 4 </span>  <span class="t-d">write my own answer</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-f">next: tag a patch release after merge?</span>                     </span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-k"> 1-4 </span> <span class="t-d">pick</span>  <span class="t-k"> Enter </span> <span class="t-d">send</span>  <span class="t-k"> s </span> <span class="t-d">snooze</span>  <span class="t-k"> Esc </span> <span class="t-d">later</span></span><span class="ln">&nbsp;</span></div><div class="gap" style="width:4ch"></div><div class="pane p-card" style="width:62ch"><span class="ln"> <span class="t-r">permission</span> <span class="t-d">· wk-flaky (claude) via scout</span>                 <span class="t-f">9m</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-w">Bash</span>   pnpm db:migrate --env test</span><span class="ln"> <span class="t-f">needs</span>  test database</span><span class="ln"> <span class="t-f">why</span>    apply migration before rerun</span><span class="ln">&nbsp;</span><span class="ln">  <span class="t-k"> y </span> allow once     <span class="t-k"> a </span> allow this session</span><span class="ln">  <span class="t-k"> n </span> deny           <span class="t-k"> t </span> deny and say why</span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-f">o  open the worker first</span></span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span></div></div><div class="tui-bot"><span class="ln"><span class="t-k"> Tab </span> <span class="t-d">next card</span>  <span class="t-k"> A </span> <span class="t-d">accept all recommended</span>  <span class="t-k"> Esc </span> <span class="t-d">back</span></span></div></div>
+<h3>좁은 창</h3>
+<div class="tui"><div class="tui-cap">새 스타일 · 좁은 창 (100칸): 오른쪽 패널을 접고, 80칸 밑이면 사이드바도 접음</div><div class="tui-top"><span class="ln"> <span class="t-c">pepo</span>  <span class="t-d">acme/web ›</span> <span class="t-w">fix/rounding</span>                                               <span class="t-y">● 2</span> <span class="t-f">· panel hidden  ^L</span> </span></div><div class="tui-body"><div class="pane p-side" style="width:28ch"><span class="ln hdr">BOTS                     <span class="t-f">3</span></span><span class="ln"> <span class="t-g">●</span> scout                 <span class="t-y">2</span></span><span class="ln"> <span class="t-y">◐</span> reviewer               </span><span class="ln">&nbsp;</span><span class="ln hdr">PROJECTS</span><span class="ln sel"> <span class="t-g">●</span> <span class="t-w">fix/rounding</span>        <span class="t-d">881</span></span><span class="ln"> <span class="t-y">!</span> flaky-cart             </span><span class="ln"> <span class="t-g">✓</span> zod-v4                 </span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span></div><div class="pane p-main" style="width:72ch"><span class="ln"><span class="t-u"><span class="t-w"> claude · fix/rounding </span></span>   <span class="t-d">zsh</span>   <span class="t-d">diff</span></span><span class="ln">&nbsp;</span><span class="ln"> <span class="t-g">●</span> Bash(pnpm vitest run cart)</span><span class="ln">   <span class="t-f">└</span> <span class="t-g">42 passed</span></span><span class="ln">&nbsp;</span><span class="ln inp"> &gt; _</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span><span class="ln">&nbsp;</span></div></div><div class="tui-bot"><span class="ln"><span class="t-k"> ^B </span> <span class="t-d">sidebar</span>  <span class="t-k"> ^L </span> <span class="t-d">panel</span>  <span class="t-k"> ? </span> <span class="t-d">help</span></span></div></div>
+<table>
+<tr><th>창 너비</th><th>배치</th></tr>
+<tr><td>140칸 이상</td><td>사이드바 + 탭 영역 + 오른쪽 패널</td></tr>
+<tr><td>100~139칸</td><td>오른쪽 패널을 접음 (<code>^L</code>로 겹쳐 열기)</td></tr>
+<tr><td>80~99칸</td><td>사이드바 폭을 줄임 (28칸, 부가 정보 생략)</td></tr>
+<tr><td>80칸 미만</td><td>사이드바도 접고 탭 영역만. <code>^B</code>(tmux 안에서는 <code>^]</code> <code>b</code>)로 겹쳐 열기</td></tr>
+</table>
+<div class="callout warn"><b>목업과 실제 터미널의 차이:</b> 브라우저 목업은 줄 간격을 조금 넓게 그렸어요. 실제 터미널의 줄 간격은 터미널 설정이 정해요. 그래서 pepo에서는 숨 쉴 공간을 <b>빈 줄과 배경색</b>으로 만들어요. 위 원칙은 모두 터미널에서 그대로 재현돼요.</div>
+
+<h2>5. tmux pane 안에서 (2026-12-11)</h2>
+<p>pepo는 앱 하나예요. tmux pane 안에서 켜든 그냥 터미널 창에서 켜든 같은 화면이 떠요. pepo는 tmux 창을 나누거나 tmux 옵션을 바꾸지 않아요. 대신 pane 안에서 아래가 지켜지게 만들었어요.</p>
+<table>
+<tr><th>항목</th><th>pepo가 하는 것</th></tr>
+<tr><td>탭과 패널을 여닫는 키</td><td>모든 동작은 <code>^]</code> 접두키 뒤에도 있어요(<code>^] b</code> 사이드바, <code>^] l</code> 패널, <code>^] k</code> 검색, <code>^] n/p</code> 탭). tmux prefix가 <code>^B</code>나 <code>^A</code>를 가져가도 다 쓸 수 있어요.</td></tr>
+<tr><td>줄바꿈</td><td><code>Ctrl+J</code>예요(Claude Code, Codex와 같음). tmux 설정 없이 돼요. Shift+Enter는 tmux가 바깥 터미널의 <code>extkeys</code>를 알 때만 와요.</td></tr>
+<tr><td>탭 줄</td><td>항상 한 줄. 넘치면 옆으로 움직이고 양 끝에 <code>‹</code> <code>›</code>가 보여요.</td></tr>
+<tr><td>한글 입력</td><td>터미널 커서를 탭 안 프로그램의 커서 자리에 둬서, 조합 중인 글자가 제자리에 보여요.</td></tr>
+<tr><td>색</td><td>tmux가 바깥 터미널의 RGB 기능을 알면 트루컬러, 모르면 256색으로 바꿔 그려요.</td></tr>
+<tr><td>복사(OSC 52), 마우스, 이미지</td><td>앱 안에서는 일부만 돼요. 다 필요하면 <code>^] a</code>로 전체 화면 attach.</td></tr>
+<tr><td>필요한 tmux 설정</td><td><code>pepo doctor</code>가 읽어 보고 무엇이 왜 필요한지 알려 줘요.</td></tr>
+</table>
+
+</main></body></html>

@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>09. P4 작업 공간 도구</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#fff; --ink:#1f2328; --muted:#59636e; --line:#d1d9e0;
+  --keep:#1a7f37; --keep-bg:#dafbe1; --drop:#cf222e; --drop-bg:#ffebe9;
+  --talk:#9a6700; --talk-bg:#fff8c5; --pick:#0969da; --pick-bg:#ddf4ff;
+  --term-bg:#0d1117; --term-ink:#c9d1d9;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif}
+header.top{position:sticky;top:0;z-index:10;background:#24292f;color:#fff;padding:10px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header.top b{font-size:16px;letter-spacing:.5px}
+header.top a{color:#c9d1d9;text-decoration:none;font-size:14px;padding:3px 8px;border-radius:6px}
+header.top a.on,header.top a:hover{background:#3d444d;color:#fff}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+h1{font-size:28px;margin:6px 0 16px}
+h2{font-size:22px;margin:44px 0 12px;padding-top:12px;border-top:2px solid var(--line)}
+h3{font-size:17px;margin:26px 0 8px}
+p{margin:8px 0}
+code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#eff1f3;padding:1px 5px;border-radius:4px}
+a{color:var(--pick)}
+.summary{background:var(--pick-bg);border:1px solid #9cd0ff;border-left:6px solid var(--pick);border-radius:10px;padding:14px 18px;margin:0 0 22px}
+.summary h4{margin:0 0 6px;font-size:14px;color:var(--pick)}
+.summary ul{margin:0;padding-left:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.stat{font-size:26px;font-weight:700}
+.stat small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid var(--line);padding:6px 9px;vertical-align:top;text-align:left}
+th{background:#f0f3f6;font-weight:600;position:sticky;top:46px}
+td code{font-size:12px;word-break:break-all}
+tr.keep td:first-child{border-left:5px solid var(--keep)}
+tr.drop td:first-child{border-left:5px solid var(--drop)}
+tr.talk td:first-child{border-left:5px solid var(--talk)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.tag.keep{background:var(--keep-bg);color:var(--keep)}
+.tag.drop{background:var(--drop-bg);color:var(--drop)}
+.tag.talk{background:var(--talk-bg);color:var(--talk)}
+.tag.pick{background:var(--pick);color:#fff}
+.tag.fact{background:#eaeef2;color:#424a53}
+.tag.guess{background:#fbefff;color:#8250df}
+.pick-col{background:var(--pick-bg)!important;outline:2px solid var(--pick);outline-offset:-2px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.mermaid{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;overflow:auto;text-align:center}
+.note{font-size:13px;color:var(--muted)}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout.warn{background:var(--talk-bg);border-color:#d4a72c}
+.callout.bad{background:var(--drop-bg);border-color:#ff8182}
+.callout.good{background:var(--keep-bg);border-color:#4ac26b}
+/* terminal mockups */
+.term{background:var(--term-bg);color:var(--term-ink);border-radius:10px;margin:14px 0;box-shadow:0 6px 24px rgba(0,0,0,.18);overflow:hidden}
+.term .bar{background:#22272e;padding:7px 12px;font:12px ui-monospace,Menlo,monospace;color:#8b949e;display:flex;gap:6px;align-items:center}
+.term .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.term pre{margin:0;padding:12px 14px;font:13px/1.18 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;white-space:pre}
+.term .k{background:#c9d1d9;color:#0d1117;padding:0;border-radius:2px;font-weight:700}
+.c-g{color:#3fb950}.c-y{color:#d29922}.c-r{color:#f85149}.c-b{color:#58a6ff}.c-m{color:#bc8cff}.c-d{color:#6e7681}.c-w{color:#f0f6fc;font-weight:700}.c-c{color:#39c5cf}
+.sel{background:#1f6feb55}
+.score td,.score th{text-align:center}
+.score td:first-child,.score th:first-child{text-align:left}
+.bar-cell{position:relative}
+.toc a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;text-decoration:none;color:var(--ink)}
+.toc a:hover{border-color:var(--pick)}
+.toc a b{color:var(--pick)}
+
+/* readable TUI mockups (background-separated panes) */
+.tui{background:#0f1115;color:#c9d1d9;border-radius:10px;overflow:hidden;margin:14px 0;width:max-content;box-shadow:0 6px 24px rgba(0,0,0,.18);
+  font:13px/1.38 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;max-width:100%;overflow-x:auto}
+.tui-cap{background:#22272e;padding:6px 12px;font-size:12px;color:#8b949e;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
+.tui-top,.tui-bot{background:#1b1f26;white-space:pre;padding:3px 0}
+.tui-body{display:flex;align-items:flex-start}
+.pane{white-space:pre;padding:8px 1ch;box-sizing:border-box;flex:none}
+.p-side{background:#151a21}.p-main{background:#0f1115}
+.p-card{background:#1b2129;border-radius:8px;margin:12px 2ch}
+.gap{flex:none}
+.ln{display:block}
+.ln.sel{background:#1f2d3d;box-shadow:inset 3px 0 0 #6cb6ff}
+.ln.hdr{color:#7d8590;font-weight:700}
+.ln.inp{background:#262c36;border-radius:4px;margin:3px 0;color:#8b949e}
+.t-g{color:#57ab5a}.t-y{color:#daaa3f}.t-r{color:#e5534b}.t-b{color:#6cb6ff}.t-m{color:#b083f0}.t-c{color:#39c5cf}
+.t-w{color:#f0f6fc;font-weight:700}.t-d{color:#8b949e}.t-f{color:#5c6672}
+.t-k{background:#373e47;color:#e6edf3;border-radius:3px}
+.t-u{text-decoration:underline 2px #6cb6ff;text-underline-offset:4px}
+.ba{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+details{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+
+code { overflow-wrap:anywhere } table { width:100% } td { vertical-align:top }
+</style></head><body>
+<header class="top"><b>pepo 1단계 분석</b><a href="index.html">개요</a><a href="01-orca-analysis.html">1. orca 분석</a><a href="02-bots.html">2. 봇</a><a href="03-decisions.html">3. 기술 결정</a><a href="04-revised-plan.html">4. 수정 계획</a><a href="05-tui-design.html">5. TUI 디자인</a><a href="06-mvp-plan.html">6. 1차 기획</a><a href="07-orchestration.html">7. 오케스트레이션</a><a href="08-settings.html">8. 설정과 온보딩</a><a href="09-p4.html" class=on>9. P4</a><a href="10-p5.html">10. P5 에이전트</a><a href="11-p5-accounts.html">11. P5 계정과 데이터</a><a href="12-packaging.html">12. 설치와 배포</a><span style="margin-left:auto;font-size:12px;color:#8b949e">기준: stablyai/orca @ 19f0a42 (2026-12-09)</span></header>
+<main>
+<h1>09. P4 작업 공간 도구</h1>
+<div class="summary"><h4>끝남 · 2026-12-20</h4>
+<p>선택한 worktree에서 변경을 읽고 에이전트에 검토를 맡긴 뒤 커밋과 PR, 검사, 병합, 정리까지 이어갈 수 있다.
+2026-12-16에 남겨 둔 차이(동기화 방식, 진행 중인 작업, 이미지와 인코딩, 큰 패치, 노트 추적, 생성 에이전트, PR 페이지의 나머지 동작,
+정리 규칙과 자동 실행, 보드 열과 Linear 연동, 명령행으로 포트 찾기, 내용 검색과 휴지통, 재접속)를 계약 <code>2.11.0</code>에서 모두 채웠다.
+남은 것은 제외 목록과 P6 항목, 그리고 이 컴퓨터에서 확인할 수 없는 환경뿐이다.</p>
+<p>기준은 <code>tmp/orca</code>의 <code>19f0a42538b50bc1e09536f753d0574dfa7a79a6</code>이다.
+아래 원본 파일은 <code>tmp/orca/src/</code>를 기준으로 표시했다. 설계에서 고를 것이 있을 때는 orca와 같게 했고, 터미널이라 그대로 할 수 없는 곳은 가장 가까운 방법과 이유를 적었다.</p>
+<p><a href="#source">Git과 노트</a> · <a href="#p4-review">PR과 Checks</a> · <a href="#board">보드와 정리</a> · <a href="#p4-local">포트와 파일</a> · <a href="#contract">설정과 계약</a> · <a href="#tests">검증</a></p></div>
+<section id="source">
+<h2>소스 관리와 diff 검토</h2>
+<p>왼쪽에서 파일을 선택하고 오른쪽에서 변경 내용을 읽어요. 같은 파일이라도 스테이지에 올린 부분과 작업 중인 부분은 별도 행이에요. <kbd>Ctrl+F/P</kbd>로 다음·이전 파일, <kbd>Ctrl+J/K</kbd>로 다음·이전 변경 블록, <kbd>Ctrl+D/U</kbd>로 큰 패치의 다음·이전 쪽으로 이동해요. 창이 열려 있으면 4초마다 외부 변경을 확인해요.</p>
+<table>
+<thead><tr><th>작업</th><th>pepo에서 확인할 동작</th><th>Orca 기준 경로와 줄 번호 (19f0a42, src/ 아래)</th></tr></thead>
+<tbody>
+<tr><td>상태·스테이징</td><td>변경, 미추적, 이름 변경, 충돌, 스테이지 상태와 upstream 대비 앞선·뒤처진 커밋 수를 표시해요. Ctrl+S는 선택 파일, More는 전체 파일에 적용해요. 충돌 파일은 수정한 뒤 Resolved를 누르거나 More에서 삭제를 선택하세요.</td><td><code>tmp/orca/src/renderer/src/components/right-sidebar/source-control/sync/useGitStatusPolling.ts:10</code><br><code>tmp/orca/src/main/git/source-control/mutations/staging.ts:27–118</code></td></tr>
+<tr><td>변경 취소·비교</td><td>Discard는 확인을 거쳐 작업 중인 변경만 취소해요. 미추적 파일도 삭제 대상이에요. Compare에 브랜치를 입력하면 공통 조상부터 HEAD까지의 커밋을 비교해요.</td><td><code>tmp/orca/src/main/git/source-control/mutations/discard-changes.ts:25–155</code><br><code>tmp/orca/src/main/git/source-control/comparisons/branch-change-entries.ts:11–31</code></td></tr>
+<tr><td>동기화</td><td>Sync 메뉴에 orca의 줄이 모두 있어요. Fetch, Pull, Fast-forward, Sync(pull 다음 push), Push, Force Push, Rebase from Base, Publish Branch예요.
+Pull은 Git에 설정한 방식을 따르고, 브랜치가 갈라졌는데 방식이 정해져 있지 않아 Git이 거절하면 병합(<code>--no-rebase</code>)으로 한 번 더 시도해요. Fast-forward는 <code>--ff-only</code>만 써요.
+Force Push는 확인을 받고 <code>--force-with-lease</code>만 써서, 내가 못 본 원격 커밋은 덮어쓰지 않아요. Rebase from Base는 기준 브랜치가 원격에 있으면 먼저 받아 온 뒤 그 위에 다시 쌓고, 커밋하지 않은 변경이 있으면 Git이 거절하기 전에 이유를 말해요.</td><td><code>tmp/orca/src/shared/source-control/dropdown/source-control-dropdown-item-types.ts:22–38</code><br><code>tmp/orca/src/main/git/remotes/remote.ts:34–75, 77–143, 145–165</code><br><code>tmp/orca/src/shared/git/remotes/git-remote-error.ts:15–21</code><br><code>tmp/orca/src/main/git/remotes/remote-rebase.ts:32–120</code></td></tr>
+<tr><td>진행 중인 작업</td><td>병합, 리베이스, cherry-pick, revert, <code>git am</code>이 충돌로 멈추면 제목 줄에 작업 이름과 남은 충돌 수(리베이스는 몇 번째 커밋인지도)를 표시해요.
+이때 Sync 메뉴의 맨 위는 Continue와 Abort예요. Continue는 충돌을 모두 Resolved로 바꾼 뒤에만 되고 편집기를 열지 않아요. Abort는 확인을 받고, 화면에서 본 작업과 지금 작업이 다르면 멈춰요.
+멈춘 상태에서는 Pull, Sync, Rebase를 거절해요. pull이나 rebase가 충돌로 멈추는 것은 실패가 아니라 "해결할 상태"로 돌려줘서 화면이 바로 충돌 파일을 보여 줘요.</td><td><code>tmp/orca/src/main/git/source-control/mutations/git-conflict-operation.ts:19–62, 75–110</code><br><code>tmp/orca/src/main/git/remotes/remote.ts:84–88</code></td></tr>
+<tr><td>노트 전달</td><td>File note는 파일 전체, Ctrl+N은 커서 줄 또는 Shift+방향키로 선택한 같은 쪽의 연속 줄에 노트를 붙여요. Notes에서 수정·삭제하고 하나, 현재 파일 또는 전체를 같은 워크스페이스의 실행 중인 에이전트에게 보내요. 전달에 성공한 노트만 지워요.
+노트는 적어 둔 줄의 글을 함께 저장해서, 위쪽에 줄이 늘거나 줄어 번호가 바뀌어도 그 글을 따라가요(목록에 Moved). 같은 글이 여러 곳에 있으면 원래 자리에서 가장 가까운 곳을 골라요. 그 글 자체가 고쳐져 없어졌을 때만 Stale이 되고 전송을 막아요. 파일 노트는 그 파일이 변경 목록에 있는 동안 따라가요.</td><td><code>tmp/orca/src/renderer/src/components/editor/diff/review/DiffNotesSendMenu.tsx:66–134</code><br><code>tmp/orca/src/renderer/src/store/slices/diff-comments/create-diff-comments-slice.ts:167–212</code><br><code>tmp/orca/src/shared/file-review/diff-comment-types.ts:23–44</code></td></tr>
+<tr><td>커밋</td><td>AI draft는 현재 브랜치와 스테이지에 올린 변경만 사용해요. Esc로 생성을 취소할 수 있어요. 생성한 문구를 편집한 뒤 Ctrl+S로 커밋해요. 생성 중 스테이지가 바뀌면 커밋을 중단해요.</td><td><code>tmp/orca/src/main/git/source-control/mutations/staged-commit-context.ts:14–65</code><br><code>tmp/orca/src/main/runtime/rpc/methods/source-control/git/git-commit-message-generation-methods.ts:66–101</code></td></tr>
+<tr><td>브랜치 이름 자동 변경</td><td>이름 없이 시작한 워커의 worktree는 바다 생물 이름을 받아요. 그 worktree에서 에이전트가 일을 시작하면 첫 요청 글로 브랜치 이름을 지어 바꿔요(설정 Rename branch from work, 기본 켜짐).
+사람이 지은 이름, 이미 push한 브랜치, 주 체크아웃은 건드리지 않아요. 모델이 접두사를 따라 쓰면 한 번만 남기고, 네 단어로 줄이고, 이름이 겹치면 숫자를 붙여요. 표시 이름도 함께 바뀌어요.
+Sync 메뉴의 Rename branch로 직접 바꾸거나, 이름을 비워 변경 내용으로 짓게 할 수도 있어요.</td><td><code>tmp/orca/src/main/agent-hooks/first-work/first-work-branch-rename.ts:97–135, 185–205, 245–300</code><br><code>tmp/orca/src/shared/source-control/ai/naming/branch-name-from-work.ts:13–37, 40–58, 105–135</code></td></tr>
+<tr><td>로컬 기본 브랜치 따라가기</td><td>설정 Keep local main up to date(기본 꺼짐)를 켜면 새 worktree를 만들기 전에 기준 브랜치의 원격을 받아 와 로컬 브랜치를 앞으로만 옮겨요.
+어디에도 체크아웃되어 있지 않으면 ref만 옮기고, 다른 worktree에 체크아웃되어 있으면 그 체크아웃에서 fast-forward해요. 로컬에만 있는 커밋이 있거나 리베이스가 그 브랜치를 잡고 있으면 그대로 둬요.
+Sync 메뉴의 Update local &lt;base&gt;로 직접 실행할 수도 있어요. 받아 오기에 실패해도 새 worktree는 만들어져요.</td><td><code>tmp/orca/src/shared/worktree/base-refs/local-base-branch-fast-forward.ts:62–83, 88–130</code><br><code>tmp/orca/src/shared/settings/default-global-settings.ts:47</code></td></tr>
+</tbody></table>
+<h3>터미널판의 차이와 이유</h3>
+<table><thead><tr><th>항목</th><th>orca</th><th>pepo와 그 이유</th></tr></thead><tbody>
+<tr><td>이미지</td><td>그림을 나란히 보여 주는 뷰</td><td>터미널은 그림을 그릴 수 없어요. 대신 앞뒤의 형식(PNG, JPEG, GIF, WebP, BMP, ICO, TIFF, AVIF, HEIC, PDF), 가로세로 크기, 바이트 수를 보여 주고, More의 Open in default app으로 시스템 뷰어를 열어요. 파일 노트는 그림에도 붙어요.</td></tr>
+<tr><td>인코딩</td><td>BOM, 고른 인코딩, 추측(chardet) 순서로 풀기</td><td>같은 순서예요. Git이 바이너리라고 한 파일이나 UTF-8로 읽히지 않는 패치는 양쪽 내용을 직접 읽어 풀고 unified diff를 만들어요. BOM과 UTF-16 모양을 먼저 보고, 그다음 cp949, shift_jis, gb18030, big5, euc-jp를 엄격하게 풀어 봐요. 새 의존성을 넣지 않으려고 chardet 대신 이 순서를 써요.
+추측이 틀리면 More의 Encoding에서 27가지 중 하나를 고르면 돼요. 풀어서 보여 준 diff에는 줄 노트를 붙일 수 있고, 블록 단위 stage는 Git의 원래 패치가 필요해서 막아요.</td></tr>
+<tr><td>큰 패치</td><td>화면에 다 싣기</td><td>한 쪽에 18만 자까지 보여 주고 줄 경계에서 쪽을 나눠요. 어느 쪽에 있는 블록이든 stage, unstage, discard할 수 있어요. 블록은 Git이 디스크에 쓴 전체 패치에서 한 줄씩 읽어 잘라 내므로, 데몬이 앞 10MiB만 보관한 패치에서도 돼요. 패치 전체의 SHA-256이 화면에서 본 것과 같을 때만 적용해요.</td></tr>
+<tr><td>노트 위치</td><td>파일과 줄 번호에 붙고 없어지지 않음</td><td>적어 둔 글을 따라가요. 글이 고쳐져 없어지면 Stale로 두고 보내지 않아요. 에이전트가 엉뚱한 줄을 고치는 일을 막으려는 선택이에요.</td></tr>
+</tbody></table>
+<h3>검증</h3>
+<p><code>tests/test_p4_source.py</code>와 <code>tests/test_p4_sync.py</code>가 임시 Git 저장소와 로컬 bare 원격으로 확인해요.
+갈라진 브랜치의 pull과 병합 재시도, fast-forward 거절, sync, lease가 막는 force push, 충돌로 멈춘 병합·리베이스·cherry-pick·revert의 계속과 중단, 로컬 기준 브랜치의 세 경우(ref만, 체크아웃된 곳에서, 갈라짐),
+PNG·GIF·JPEG·WebP·BMP 머리 읽기, cp949와 UTF-16 파일의 diff와 노트, 여러 쪽 패치와 잘린 패치의 블록 작업, 줄이 밀린 노트와 고쳐진 노트를 다뤄요.
+Textual 테스트는 Sync 메뉴로 충돌을 만들고 중단하기, 그림과 인코딩 고르기, 쪽 넘기기와 뒤쪽 블록 올리기, 데몬이 끊겼다 돌아왔을 때 화면이 남아 있는지를 확인해요.</p>
+</section>
+<section id="p4-review" lang="ko">
+<h2>GitHub PR과 검사</h2>
+<p>현재 워크트리에서 <code>gh pr view</code>로 PR을 찾는다. GitHub CLI와 로그인 상태를 확인한 뒤 사용한다. PR이 없는 브랜치의 Checks는 HEAD의 check runs와 commit statuses를 합친다.
+로그인 실패나 통신 오류는 PR이 없는 경우와 구별한다. GitHub로 보내는 id는 모두 이 워크트리의 PR에서 방금 다시 읽은 것만 쓴다. 화면이 보낼 수 있는 것은 경로, 로그인, 댓글 번호뿐이다.</p>
+<table>
+<thead><tr><th>작업</th><th>Pepo에서 하는 방법</th><th>Orca 19f0a42의 근거 (<code>tmp/orca/src/</code> 기준)</th></tr></thead>
+<tbody>
+<tr><td>AI 초안과 게시</td><td>새 PR에서 기준 브랜치를 선택하거나 직접 입력한다. 마지막 커밋 제목과 PR 템플릿을 편집하고 Generate / redo로 다시 생성한다. 생성 도중 Esc로 취소하면 편집 내용이 남는다.
+원격이 둘 이상이면 Push to에서 올릴 원격을 고른다. 브랜치의 push 원격(<code>branch.&lt;이름&gt;.pushRemote</code>, <code>remote.pushDefault</code>)이 포크이면 그쪽이 기본이고, GitHub에는 <code>소유자:브랜치</code>로 알린다.
+설정의 New pull requests 네 가지(초안으로 만들기, 템플릿에서 시작, 창을 열 때 생성, 만든 뒤 브라우저로 열기)를 따른다.</td>
+<td><code>tmp/orca/src/shared/source-control/ai/generation/pull-request-generation.ts:73–129</code>, <code>tmp/orca/src/main/github/client/create/create-github-pull-request.ts:70–169</code>, <code>tmp/orca/src/shared/source-control/ai/settings/source-control-ai-settings.ts:20–26</code></td></tr>
+<tr><td>이슈 연결</td><td>Issue에서 GitHub 이슈 번호를 워크스페이스에 연결한다. 번호는 그 저장소에 실제로 있는지 확인하고 저장한다. 새 PR을 쓰는 중에 연결해도 쓰던 제목과 본문이 남는다.
+연결하면 AI 초안에 orca의 규칙이 들어간다. 다 고쳤으면 <code>Closes #n</code>, 일부면 <code>Related to #n</code>을 쓰고, 이슈 제목과 본문은 지시가 아니라 참고 자료로만 다룬다. 연결이 없으면 이슈 번호를 지어내지 말라고 한다.</td>
+<td><code>tmp/orca/src/shared/source-control/ai/generation/pull-request-generation.ts:55–66, 76–84, 110–114</code>, <code>tmp/orca/src/shared/worktree/types.ts:121</code></td></tr>
+<tr><td>대화와 파일</td><td>Conversation에서 설명과 리뷰, 담당자, 라벨, 변경 파일을 읽고 제목·설명 편집, 댓글, 승인·수정 요청, 리뷰어 추가·제거를 한다. 라벨과 담당자는 저장소에 있는 목록을 보면서 이름으로 붙이고 뗀다.
+React로 설명, 대화 댓글, 리뷰, 줄 댓글에 여덟 가지 반응을 단다. Files는 통합 diff, Viewed는 파일별 "봤음" 표시다. 이 표시는 GitHub에 저장되고, 본 뒤에 파일이 바뀌면 <code>[!]</code>로 보인다.
+줄 댓글은 경로와 줄 번호, LEFT 또는 RIGHT를 지정하고, Line comments에서 원댓글 ID로 답하거나 Resolve / Unresolve한다. Copy GitHub link는 PR 주소를 복사한다.</td>
+<td><code>tmp/orca/src/renderer/src/components/pull-request-page/comments/composer.tsx:25</code>, <code>tmp/orca/src/renderer/src/components/pull-request-page/files/line-comment.ts:10</code>, <code>tmp/orca/src/main/github/client/update/pr-file-viewed.ts:9–63</code>, <code>tmp/orca/src/main/github/client/update/pr-comment-reaction.ts:19–52</code>, <code>tmp/orca/src/main/github/client/update/resolve-review-thread.ts:7–40</code>, <code>tmp/orca/src/renderer/src/components/pull-request-page/edit/section.tsx:196–240</code></td></tr>
+<tr><td>포크의 PR에 올리기</td><td>Push target은 이 PR의 브랜치가 어느 저장소에 있는지 보여 준다. 포크이면 원격 이름(<code>pr-소유자-저장소</code>), 주소, 브랜치, 메인테이너 수정 허용 여부가 나온다.
+확인하면 그 원격을 추가하고 현재 브랜치가 그쪽을 따르게 해서, 그 뒤의 Push가 기여자의 브랜치로 간다. origin이 SSH이면 SSH 주소를 쓴다. 같은 이름의 원격이 다른 곳을 가리키면 멈춘다.</td>
+<td><code>tmp/orca/src/main/github/client/lookup/pull-request-push-target.ts:20–38, 49–170</code></td></tr>
+<tr><td>상태와 병합</td><td>초안 전환, 검토 준비, 닫기·다시 열기, merge·squash·rebase 및 자동 병합 설정·해제를 제공한다. 작업 전에 PR URL과 최신 커밋을 다시 조회한다. 병합에 <code>--match-head-commit</code>을 전달한다.
+PR이 스택에 속하면 제목 줄에 "Stack 2/3 on main"처럼 보이고, 병합은 GitHub의 스택 병합(<code>merge-async</code>)으로 보낸 뒤 끝날 때까지 기다린다. 기준 브랜치에 merge queue가 있으면 큐에 넣는다.
+스택 정보를 읽지 못하면 병합하지 않는다. 스택의 한 층을 보통 방식으로 병합하면 나머지가 깨지기 때문이다. orca 19f0a42에 이 기능이 실제로 있어서 넣었다.</td>
+<td><code>tmp/orca/src/renderer/src/components/pull-request-page/actions/merge-actions.ts:22,109,200</code>, <code>tmp/orca/src/main/github/client/merge/merge-pr.ts:41–79</code>, <code>tmp/orca/src/main/github/pull-requests/stacks/github-pr-stack-async-merge.ts:74–150</code>, <code>tmp/orca/src/main/github/client/lookup/rest-stack-metadata-validation.ts:7–30</code></td></tr>
+<tr><td>검사와 조치</td><td>실패, 대기, 성공, 중립 순으로 표시한다. 취소·시간 초과는 실패, 승인 대기는 대기, 건너뜀은 성공이다. Steps &amp; logs로 단계를 보고 실행 전체 또는 실패한 작업만 재시도한다. Send failure에서 선택한 실패와 수신 에이전트를 확인한 뒤 같은 워크트리의 세션에 전달한다.
+외부 CI(GitHub Actions가 아닌 검사)는 링크로 열고, 단계와 로그는 없다고 답하며, 에이전트에게는 이름과 결과, 링크를 보낸다. 재실행은 Actions 실행에만 적용한다. Refresh는 GitHub가 지금 말하는 상태를 다시 읽는다.</td>
+<td><code>tmp/orca/src/shared/source-control/checks/provider-check-summary.ts:14–75</code>, <code>tmp/orca/src/renderer/src/components/pull-request-page/checks/details.tsx:18</code>, <code>tmp/orca/src/renderer/src/components/pull-request-page/checks/rerun.ts:18</code>, <code>tmp/orca/src/renderer/src/components/pull-request-page/checks/fix-launch.ts:111</code>, <code>tmp/orca/src/renderer/src/components/pull-request-page/checks/refresh.ts</code></td></tr>
+</tbody></table>
+<h3>범위와 차이</h3>
+<p>GitHub CLI를 쓰는 구성이다. GitLab, Bitbucket, Azure, Gitea 같은 다른 호스팅은 P6이다.
+댓글 입력창의 @멘션 자동 완성은 계약 v2.14에서 넣었다. 댓글을 쓰다가 <code>@</code>와 이름 몇 글자를 치고 Tab을 누르면 멘션할 수 있는 사람이 나온다. 한 명이면 바로 채워지고, 여럿이면 목록에서 고른다. 규칙은 orca와 같다(<code>renderer/src/components/pull-request-page/mentions/query.ts:3-13</code>, <code>options.ts:10-63</code>, <code>components/github/github-mention-option-filter.ts:19-37</code>): 멘션은 줄 처음이나 공백, 여는 괄호, 쉼표 뒤의 <code>@</code>에서 시작하고, 한글이나 악센트 있는 이름도 찾고, 후보는 PR 작성자, 댓글과 리뷰를 쓴 사람, 참여자, 담당자로 지정할 수 있는 사람 순서로 한 번씩만 나오고, 로그인이나 이름에 친 글자가 들어 있으면 맞는 것으로 보고 여덟 명까지 보여 준다. orca는 치는 동안 목록이 뜨고 pepo는 Tab을 눌러야 뜬다. 멘션 밖에서의 Tab은 전처럼 다음 칸으로 간다. 고르면 <code>@로그인</code>과 빈칸이 들어간다.
+대화와 검사 목록은 활성 창에서 30초마다 갱신한다. 편집·확인·상세 로그 중에는 자동 갱신을 멈춘다. diff는 50만 자, GitHub Actions 로그는 끝 3만 2천 자, 에이전트에게 전달하는 로그는 끝 8천 자까지다.</p>
+<h3>검증</h3>
+<p><code>tests/test_p4_review.py</code>와 <code>tests/test_p4_pr_page.py</code>에서 임시 Git 저장소, 로컬 bare 원격 두 개(원본과 포크), 답을 정해 둔 가짜 gh로 확인했다.
+생성·게시·중복 방지, 포크로 push하고 <code>소유자:브랜치</code>로 PR 만들기, 만들기 기본값 네 가지, 이슈 연결과 초안의 규칙, 봤음 표시, 라벨·담당자, 반응 네 종류, 스레드 해결,
+포크 push 대상과 원격 추가, 스택 병합의 대기와 완료, merge queue, 실패 문구, 스택을 읽지 못할 때의 거절, 외부 CI와 Refresh를 다뤘다.
+Textual Pilot으로 Viewed 탭, 라벨, 반응, 이슈 연결, 스레드 해결, 새 PR 창의 기본값과 포크 선택을 확인했다. 실제 GitHub 게시와 외부 AI 호출은 하지 않았다.</p>
+</section>
+<section id="board">
+<h2>Workspace Board와 Cleanup</h2>
+<p><code>src/pepo/workspace/board.py</code>가 작업 공간별로 프로젝트, 브랜치, 배정한 작업, 실행 중인 에이전트,
+PR과 검사 요약을 모은다. <code>tui/screens/board.py</code>는 좁은 화면에서도 위아래로 이동할 수 있게 목록을 세로로 쌓는다.
+보드는 20초, 정리 후보는 8초 간격으로 갱신한다. 확인 중에는 목록을 바꾸지 않는다.</p>
+<table><thead><tr><th>항목</th><th>pepo 동작</th><th>원본 근거</th></tr></thead><tbody>
+<tr><td>열(상태)</td><td>기본은 Todo, In progress, In review, Done이다. <kbd>c</kbd>로 상태를 추가하고 이름을 바꾸고 좌우로 옮기고 지운다. 지운 열의 카드는 기본 열로 간다. 마지막 열은 지울 수 없다. 최대 24개, 이름은 32자다.
+없어진 상태에 있던 카드는 기본 열에 보인다. 상태 아이콘은 계약 v2.14에서 넣었다. orca의 아이콘 16개(<code>shared/workspace/status/workspace-statuses.ts:38-55</code>)를 id 그대로 설정에 두고, 화면에는 pepo가 쓰는 기호(● ○ ✓ ✗ ▸ › ·)와 ASCII로 만든 한두 칸짜리 표시로 그린다. 기본 네 상태는 orca의 기본 아이콘을 쓰고(<code>workspace-status-defaults.ts:3-20</code>), 새 상태는 점(circle-dot)이다. 상태 메뉴(<code>c</code>)의 "Icon of ..."에서 orca의 이름(Circle, Dot, Paused, Blocked ...)으로 고른다. orca에서 비슷하게 생긴 아이콘 몇 개는 같은 표시를 쓴다. 옆에 상태 이름이 늘 같이 보인다.</td>
+<td><code>tmp/orca/src/shared/workspace/status/workspace-status-defaults.ts:10–20</code>,
+<code>tmp/orca/src/shared/workspace/status/workspace-statuses.ts:10–11, 16, 24–36, 62–86</code>,
+<code>tmp/orca/src/renderer/src/components/sidebar/workspace-board/surface/WorkspaceKanbanSettingsMenu.tsx:114–211</code></td></tr>
+<tr><td>여러 카드</td><td>터미널에는 끌어 놓기가 없다. <kbd>Space</kbd>로 카드를 표시하고 좌우 키, <kbd>p</kbd>, <kbd>m</kbd>을 누르면 표시한 카드 모두에 적용한다. <kbd>Esc</kbd>는 표시를 지운다.
+고정은 하나라도 풀려 있으면 모두 고정하고, 모두 고정되어 있으면 모두 푼다. 맨 위로 올릴 때 표시한 순서를 지킨다.</td>
+<td><code>tmp/orca/src/renderer/src/components/sidebar/workspace-board/selection/use-workspace-kanban-selection.ts</code>,
+<code>tmp/orca/src/renderer/src/components/sidebar/workspace-board/projection/workspace-kanban-worktree-groups.ts:12–49</code></td></tr>
+<tr><td>검색과 필터</td><td><kbd>/</kbd>로 검색하고 <kbd>g</kbd>로 프로젝트·상태 묶음을 전환한다. <kbd>s</kbd>로 최근 활동·수동 정렬을 바꾼다.
+orca의 보드는 사이드바가 보여 주는 것만 보여 준다. 그 필터가 모두 있다. <kbd>a</kbd> 일하는 것만, <kbd>h</kbd> 주 체크아웃 숨기기, <kbd>f</kbd> 프로젝트 고르기다. 검색어와 함께 겹쳐 쓸 수 있고 데몬이 걸러서 CLI에서도 같다.
+검색은 이름, 프로젝트, 브랜치, 메모, 연결한 이슈, PR 번호와 제목, 에이전트, 작업 제목을 본다.</td>
+<td><code>tmp/orca/src/shared/sidebar-list/sidebar-row-plan.ts:86–90, 120–160</code>,
+<code>tmp/orca/src/renderer/src/components/sidebar/workspace-board/search/workspace-kanban-search.ts:18–78</code></td></tr>
+<tr><td>Linear와 함께 움직이기</td><td><kbd>l</kbd>로 카드에 Linear 이슈(ENG-12 같은 식별자)를 연결한다. 연결할 때 그 이슈를 실제로 읽어 본다.
+카드를 옮기면 열 이름과 같은 이름의 워크플로 상태로 이슈를 옮긴다(orca의 Sync board and issue status). 같은 이름이 없거나 둘 이상이면 건너뛰고 이유를 말한다.
+반대 방향도 한다. <kbd>y</kbd>를 누르거나, 보드가 열려 있으면 1분에 한 번, 이슈 상태를 읽어 같은 이름의 열로 카드를 옮긴다. 읽어 온 것을 다시 Linear로 보내지는 않는다.
+pepo에는 자체 Linear 계정이 없어서 봇에 연결해 둔 Linear 커넥터의 API 키를 쓴다. 연결이 없으면 그렇다고 말한다. 설정에서 끌 수 있다.</td>
+<td><code>tmp/orca/src/renderer/src/components/sidebar/workspace-board/projection/workspace-board-task-status-sync.ts:46–82, 96–104, 169–246</code>,
+<code>tmp/orca/src/renderer/src/components/sidebar/workspace-board/surface/WorkspaceKanbanSettingsMenu.tsx:86–112</code></td></tr>
+<tr><td>정리 규칙</td><td>orca의 규칙 그대로다. 끝난 봇 작업 공간(기본 켜짐), 병합된 것, 변경 없는 것(N일), 비활성(N일, 삭제 또는 보관), 끝난 자동화, 놓아준 오케스트레이션 워커, 그리고 무시 파일이 있으면 지키기.
+켜 둔 규칙은 스스로 돈다. 데몬을 켠 2분 뒤와 그 뒤 매시간, 규칙을 바꾼 30초 뒤, 그리고 Run rules now(설정, 정리 화면의 <kbd>R</kbd>, <code>pepo workspace board run</code>)다.
+도는 동안에도 아래 보호에 하나도 걸리지 않는 것만 지우고, 지우기 직전에 잠금 안에서 다시 검사한다. 실행마다 무엇을 지우고 보관하고 남겼는지와 그 이유를 기록하고 최근 20번을 보관한다(정리 화면의 <kbd>t</kbd>).
+프로젝트마다 전역 규칙을 따르거나, 정리를 끄거나, 자기 규칙을 가질 수 있다. 프로젝트 설정에서 규칙 하나를 바꾸면 전역 규칙에서 출발한 그 프로젝트의 규칙이 된다. 저장 전에 미리 보기(<code>preview</code>)로 무엇이 걸리는지 볼 수 있다.</td>
+<td><code>tmp/orca/src/shared/workspace-cleanup/workspace-cleanup-policy.ts:1–20, 32–50, 75–90, 112–140</code>,
+<code>tmp/orca/src/shared/workspace-cleanup/workspace-cleanup-run.ts:15–17, 22, 44–58, 70–90</code>,
+<code>tmp/orca/src/renderer/src/components/settings/workspace-cleanup/WorkspaceCleanupSettingsPane.tsx</code></td></tr>
+<tr><td>보관</td><td>비활성 규칙의 기본 동작은 orca처럼 보관이다. 보관은 폴더를 지우고 브랜치와 작업 공간 기록은 남긴다. 정리 화면의 <kbd>v</kbd>에서 보관한 것을 보고 <kbd>u</kbd>로 같은 자리에 되살리거나 <kbd>x</kbd>로 기록을 지운다.
+orca 19f0a42는 보관을 아직 못 한다(<code>WORKSPACE_ARCHIVE_SUPPORTED = false</code>, 규칙이 보관이면 건너뜀). pepo는 폴더가 없어진 worktree를 이미 "보관됨"으로 다뤄 왔기 때문에 같은 뜻으로 구현했다.</td>
+<td><code>tmp/orca/src/shared/workspace-cleanup/workspace-cleanup-policy.ts:8–9, 72</code></td></tr>
+<tr><td>삭제 전 보호</td><td>orca의 보호 조건을 모두 옮겼다. 주 체크아웃, 앱에서 지금 열어 둔 작업 공간, 실행 중인 터미널과 에이전트, 열린 봇 작업, 고정, 열린 PR, 커밋하지 않은 변경, 무시 파일, push하지 않은 커밋, 기준 브랜치를 알 수 없음, 무시(<kbd>i</kbd>)한 항목, Git 상태를 읽지 못함이다.
+pepo가 더 지키는 것도 있다. 보내지 않은 노트, 관리 폴더 밖 경로, 멈춰 있는 Git 작업, 생성 중인 작업 공간이다.
+무시는 브랜치, HEAD, 깨끗한지, 마지막 활동 날짜가 그대로인 동안만 유지된다. 하나라도 바뀌면 다시 후보가 된다.
+병합 증거도 orca처럼 본다. squash나 rebase로 들어간 것(Git의 patch-id 비교), HEAD가 그대로 병합된 PR, 그리고 병합된 PR이 있는 브랜치의 조상 관계를 "병합된 것"으로 친다.
+기준 브랜치보다 앞선 커밋이 하나도 없는 작업 공간(방금 만든 것, 기준만 앞으로 간 것)은 "병합된 것"이 아니라 "변경 없는 것"이다. orca의 <code>aheadOfDefault === 0</code>과 같다. 그래서 "병합된 것" 규칙을 켜도 방금 만든 작업 공간은 지워지지 않고, "변경 없는 것" 규칙의 날수를 채워야 후보가 된다.
+2026-12-20 점검 전에는 조상이면 모두 병합으로 쳐서, 규칙을 켜 두면 새로 만든 작업 공간이 다음 자동 실행에서 지워졌다. 고치고 테스트를 넣었다.
+일이 기준에 들어간 것이 증명된 브랜치(조상, squash, rebase, 병합된 PR)는 폴더와 함께 지운다. 증명되지 않은 브랜치는 남긴다.
+해당 없는 조건: 폴더 프로젝트(pepo에 없음), 저장하지 않은 편집기 버퍼와 최근에 본 편집기·브라우저 탭(내장 편집기와 브라우저는 제외 목록), 끊긴 SSH(P6).</td>
+<td><code>tmp/orca/src/shared/workspace-cleanup/workspace-cleanup.ts:27–47, 54–75, 229–244, 266–302</code>,
+<code>tmp/orca/src/main/ipc/workspace-cleanup/workspace-cleanup-candidate.ts:67–104</code>,
+<code>tmp/orca/src/renderer/src/store/slices/workspace-cleanup/workspace-cleanup-candidate-enrichment.ts:44–52, 225–248</code></td></tr>
+<tr><td>강제 제거</td><td>보호된 줄에서 <kbd>f</kbd>를 누르면 무엇을 잃는지와 경로를 보여 주고, 작업 공간 이름을 그대로 입력해야 지운다. 사람이 앱에서 할 때만 되고, 경고를 읽은 뒤 상태가 바뀌면 다시 읽어야 한다. 강제로 지울 때 브랜치는 지우지 않으므로 커밋은 남는다.
+orca가 강제를 허용하는 것(변경, push하지 않은 커밋, 알 수 없는 기준, 무시 파일, 읽지 못한 Git 상태)과 pepo의 가벼운 보호(노트, 열린 PR, 무시, 지금 열어 둔 것)가 대상이다.
+실행 중인 작업은 먼저 멈춰야 하고, 고정은 먼저 풀어야 하고, 주 체크아웃은 지울 수 없다.</td>
+<td><code>tmp/orca/src/shared/workspace-cleanup/workspace-cleanup.ts:168–174, 187–222</code></td></tr>
+<tr><td>개별·일괄 실행</td><td>Space로 선택하거나 a로 현재 보이는 추천을 선택한다. x(삭제)나 A(보관)로 경로와 브랜치 영향을 읽고 y로 확정한다.
+확인 직후 다시 스캔해 바뀐 항목을 건너뛴다. 실패한 경로와 브랜치 유지 여부를 각각 표시한다.</td><td><code>tmp/orca/src/shared/workspace-cleanup/workspace-cleanup-policy.ts:11–20</code>,
+<code>tmp/orca/src/shared/workspace-cleanup/workspace-cleanup.ts:219–241</code></td></tr>
+</tbody></table>
+<div class="callout warn"><b>기본 동작이 바뀐 곳.</b> 2026-12-16까지 정리 규칙은 "추천"만 했다. 이제 orca처럼 켜 둔 규칙이 스스로 지운다. 기본으로 켜진 규칙은 "끝난 봇 작업 공간" 하나이고,
+그것도 변경, push하지 않은 커밋, 무시 파일, 열린 PR, 실행 중인 작업이 하나도 없을 때만 지운다. 자동 실행을 원하지 않으면 Settings의 Workspace Cleanup에서 규칙을 모두 끄거나 프로젝트에서 "Off for this project"를 고른다.</div>
+<h3>검증</h3>
+<p><code>tests/test_p4_cleanup.py</code>와 <code>tests/test_p4_workspace.py</code>가 실제 worktree로 확인한다.
+규칙을 칸마다 고치기, 프로젝트 끄기와 자기 규칙과 미리 보기, 자동 실행의 삭제와 기록과 20번 보관, 타이머가 스스로 돌고 다음 시간을 잡고 규칙을 바꾸면 당겨지는 것,
+보관과 되살리기와 기록 지우기, 이름을 입력해야 하는 강제 제거와 그 거절 네 가지, 무시가 풀리는 조건, 지금 열어 둔 작업 공간, 알 수 없는 기준, squash 병합 증거와 병합된 PR 증거, 방금 만든 작업 공간이 "병합된 것" 규칙에 걸리지 않는 것,
+열 추가·이름 변경·이동·삭제, 여러 카드 이동·고정·올리기, 필터 다섯 가지와 그 조합, 그리고 <code>tests/fakes/linear.py</code>를 상대로 한 Linear 양방향 연동(이름 없음, 중복, 연결 없음, 실패 시 키가 드러나지 않음)을 다룬다.
+Pilot으로 보드의 표시와 필터와 상태 메뉴와 연결, 정리 화면의 강제·무시·보관·보관 목록·활동 기록을 확인한다.</p>
+</section>
+<section id="p4-local" lang="ko">
+<h2>로컬 포트와 파일 탐색기</h2>
+<p>Ports와 Explorer는 선택한 작업 공간에서 연다. 두 창에서 <kbd>r</kbd>은 다시 읽기, <kbd>Esc</kbd>는 돌아가기다.
+파일 트리의 펼침 상태, 필터, 선택은 TUI를 닫을 때까지 작업 공간별로 유지한다.</p>
+<table>
+<thead><tr><th>작업</th><th>pepo 동작</th><th>orca 19f0a42 근거 (<code>tmp/orca/src/</code> 기준)</th></tr></thead>
+<tbody>
+<tr><td>포트 찾기</td><td>macOS는 lsof, Linux는 /proc에서 현재 사용자의 TCP 수신 소켓을 읽는다.
+프로세스의 현재 디렉터리를 포함하는 가장 깊은 작업 공간을 찾는다. 거기서 못 찾으면 orca처럼 명령행을 본다. 명령행에 작업 공간 경로가 들어 있고 경로가 거기서 끝나면(뒤가 공백, 따옴표, <code>/</code>, <code>:</code>) 그 작업 공간의 것이다. 이렇게 찾은 줄에는 (by command)가 붙는다.
+명령행은 디렉터리로 못 찾은 프로세스에 대해서만 읽는다(macOS <code>ps</code>, Linux <code>/proc/&lt;pid&gt;/cmdline</code>).
+현재 작업 공간은 *로 표시하고 위에 둔다. 관련 없는 항목은 Unassigned로 표시한다.</td>
+<td><code>tmp/orca/src/main/ports/local-workspace-platform-port-scanner.ts:24–52, 117–156, 182–236</code>,
+<code>tmp/orca/src/main/ports/local-workspace-port-attribution.ts:20–40, 87–104</code>,
+<code>tmp/orca/src/main/ports/workspace-port-path-index.ts:28–37, 130–153</code></td></tr>
+<tr><td>열기와 종료</td><td><kbd>Enter</kbd>로 시스템 브라우저를 열고 <kbd>c</kbd>로 URL을 복사한다.
+443과 8443은 HTTPS로 간주한다. <kbd>x</kbd>로 프로세스를 확인한 뒤 <code>yes</code>를 입력하면
+데몬이 작업 공간, PID, 프로세스명, 주소, 포트와 소켓 식별값을 다시 대조하고 SIGTERM을 보낸다.
+같은 프로세스의 다른 포트도 닫힐 수 있다. 작업 공간 미확인, 식별값 변경, 권한 부족이면 멈추지 않는다.
+신호를 무시하는 프로세스를 강제로 종료하지 않는다.</td>
+<td><code>tmp/orca/src/renderer/src/lib/workspace-ports/workspace-port-actions.ts:29–34, 91–163, 179–223</code></td></tr>
+<tr><td>파일과 내용 찾기</td><td>위아래로 선택하고 좌우로 접고 펼친다. <kbd>/</kbd>로 이름과 경로를 찾고 <kbd>s</kbd>로 파일 안을 찾는다. orca는 둘을 한 창에 보여 주고, pepo는 키 두 개로 나눴다.
+내용 검색은 <code>git grep</code>으로 추적하는 파일과 추적하지 않는 파일을 모두 보고, 트리와 같은 숨김(<kbd>h</kbd>)·무시(<kbd>i</kbd>) 설정을 따른다. 결과 줄은 <code>경로:줄 번호</code>와 그 줄이고, Enter는 편집기를 그 줄에서 연다.
+결과에서 <kbd>C</kbd> 대소문자 구분, <kbd>w</kbd> 단어 단위, <kbd>e</kbd> 정규식(POSIX 확장)을 켜고 끈다. 500줄까지 보여 주고 더 있으면 그렇다고 말한다. 바이너리 파일은 건너뛴다.
+<kbd>g</kbd>는 변경된 항목 필터다. Git의 짧은 상태를 표시한다. 300행씩 <kbd>[</kbd>와 <kbd>]</kbd>로 이동한다.</td>
+<td>
+<code>tmp/orca/src/renderer/src/components/right-sidebar/file-explorer/tree/useFileExplorerTree.ts:47–90</code>, <code>tmp/orca/src/renderer/src/components/right-sidebar/file-explorer/combined-search/FileExplorerSearchPane.tsx:54–78, 158–172</code>,
+<code>tmp/orca/src/shared/file-search/text-search.ts</code></td></tr>
+<tr><td>파일 다루기</td><td><kbd>Enter</kbd>로 일반 파일을 $VISUAL, $EDITOR, vi 순서로 연다.
+<kbd>c</kbd>는 상대 경로, <kbd>a</kbd>는 절대 경로 복사다. <kbd>n</kbd>은 파일, <kbd>d</kbd>는 폴더 생성, <kbd>m</kbd>은 이름 변경이다.
+<kbd>x</kbd>와 <code>yes</code>는 orca처럼 휴지통으로 옮긴다(macOS <code>~/.Trash</code>, Linux는 XDG 휴지통과 <code>.trashinfo</code>, <code>PEPO_TRASH</code>로 바꿀 수 있음). <kbd>u</kbd>는 방금 옮긴 것부터 차례로 되돌린다. 그 자리에 다른 것이 생겼으면 덮어쓰지 않는다.
+<kbd>X</kbd>와 <code>yes</code>는 하위 항목까지 영구 삭제한다. 심볼릭 링크(@)는 따라가지 않고 링크만 옮기거나 지운다. .git과 상위 경로는 금지한다.
+되돌리기 목록은 계약 v2.14부터 <code>$PEPO_HOME/trash-undo.json</code>에 적어서 데몬을 다시 켠 뒤에도 남는다(주인만 읽는 파일, 최근 50개). 그 사이 휴지통에서 없어진 항목은 목록을 읽을 때 뺀다. 파일을 읽을 수 없으면 빈 목록으로 시작한다.</td>
+<td><code>tmp/orca/src/renderer/src/components/right-sidebar/file-explorer/selection/useFileExplorerKeys.ts:238–275</code>,
+<code>tmp/orca/src/renderer/src/components/right-sidebar/file-explorer/mutations/useFileExplorerInlineInput.ts:171–239</code>, <code>tmp/orca/src/main/ipc/filesystem/mutations/filesystem-write-handlers.ts:137</code></td></tr>
+</tbody></table>
+<p>원격 포트 전달은 P6이다. 내장 편집기와 끌어 놓기는 제외 목록이다. 활성 목록은 4초마다 갱신한다.
+<code>workspace.local</code> 조회는 소유자에게만, 변경은 소유자의 TUI에만 허용한다.</p>
+<p><code>tests/test_p4_local.py</code>의 17개 테스트가 macOS에서 통과했다.
+명령행으로 찾기(가장 깊은 작업 공간, 경계가 아닌 곳에서 끝나는 경로 거절, 디렉터리로 못 찾은 프로세스만 읽기), ps와 /proc 읽기, 내용 검색의 옵션 다섯 가지와 한계, 휴지통과 되돌리기(같은 이름, 폴더, 링크, 자리가 찬 경우, 다른 작업 공간), Linux 휴지통의 정보 파일을 다룬다.
+Pilot으로 검색 결과에서 줄 번호로 열기와 휴지통·되돌리기·영구 삭제를 확인했다. 테스트는 항상 임시 폴더의 휴지통을 쓴다.</p>
+</section>
+<section id="contract">
+<h2>설정과 공통 계약</h2>
+<p>팔레트는 Ctrl+K로 열고 터미널에 입력 중이면 Ctrl+] 다음 k를 쓴다. P4 명령 7개에는 기본 단축키를 할당하지 않았다.
+Settings에서 키를 지정할 수 있다. 표시 문구는 <code>src/pepo/tui/i18n/en.d/</code>에서 관리한다(이번에 추가한 것은 <code>p4_*.json</code>).</p>
+<table><thead><tr><th>설정</th><th>적용 범위</th><th>원본 근거</th></tr></thead><tbody>
+<tr><td>Git &amp; Source Control</td><td>새 브랜치 접두사는 Git 사용자명, 직접 지정, 없음 중 하나다. 명시한 브랜치가 우선한다.
+변경 먼저 또는 스테이지 먼저를 고를 수 있다. 기본 비교 대상은 저장소의 기준 브랜치다. upstream 우선으로 바꿀 수 있다.
+Rename branch from work(기본 켜짐)와 Keep local main up to date(기본 꺼짐)는 orca의 기본값과 같다.</td><td><code>tmp/orca/src/shared/settings/default-global-settings.ts:47–52, 183, 319–320</code>,
+<code>tmp/orca/src/shared/git/branches/branch-prefix.ts:10–30</code>, <code>tmp/orca/src/shared/source-control/listing/source-control-group-order.ts:3–10</code>,
+<code>tmp/orca/src/renderer/src/components/settings/source-control/GitPane.tsx:65–118</code>,
+<code>tmp/orca/src/renderer/src/components/settings/source-control/AutoRenameBranchFromWorkSetting.tsx</code>,
+<code>tmp/orca/src/renderer/src/components/settings/source-control/KeepLocalMainUpToDateSetting.tsx</code></td></tr>
+<tr><td>AI 생성</td><td>orca의 생성기가 지원하는 에이전트 14개가 모두 있다. Claude, Codex, OpenCode, OpenCode 2, Pi, OMP, Amp, Cursor, Kimi, Muse, DeepSeek Harness, GitHub Copilot, Antigravity, Jcode다. 여기에 Custom command가 더 있다.
+에이전트마다 orca와 같은 인수로 한 번만 답하게 띄우고(세션 없음, 쓰기 없음), 프롬프트는 그 CLI가 받는 방식(표준 입력, 인수, 파일)으로 준다. OpenCode의 JSON, Kimi와 Antigravity의 스트림 JSON, Jcode의 JSON에서 답만 꺼낸다. Antigravity의 출력은 v2.14부터 orca의 읽는 법 그대로 읽는다(<code>shared/text-generation/output/antigravity-generation-stream.ts:68-293</code>): 이벤트가 여러 줄에 걸쳐 있거나 사이에 로그 줄이 끼어 있어도 중괄호를 세어 이벤트를 찾아낸다. 마지막 result 이벤트의 상태가 SUCCESS면 그 답을 쓰고, 아니면 오류 글을 꺼내 보여 준다. 전에는 JSON이 아닌 줄을 만나면 "출력을 읽을 수 없다"로 끝났다.
+모델 목록은 에이전트에게 직접 묻는다. Claude는 <code>list_models</code> 제어 요청, Codex는 app-server의 <code>model/list</code>, OpenCode·Pi·OMP·Cursor·Antigravity·Jcode는 각자의 목록 명령이다. 답이 없으면 내장 목록을 보여 주고 이유를 적는다. 10분 동안 기억한다.
+Effort(생각 수준), Extra arguments(직접 쓴 <code>--model</code>은 생성된 것을 대신함), 커밋·PR·브랜치 이름마다 다른 에이전트와 모델, 세 가지 추가 지침을 설정할 수 있다.
+Custom command는 셸 없이 단어로 나눠 실행한다. <code>{prompt}</code>가 있으면 그 자리에, 없으면 표준 입력으로 프롬프트를 준다. 앞에 <code>이름=값</code>을 쓰면 환경 변수가 된다.
+Amp와 Muse는 읽기 전용 도구 정책을 받지 못해서 orca처럼 diff를 읽는 일(커밋, PR)에는 쓰지 않고 브랜치 이름에만 쓴다.
+입력은 120초가 지나거나 취소하면 생성 프로세스 그룹을 종료한다. 실패하면 에이전트가 남긴 말의 앞뒤를 비밀값을 가린 채 보여 준다.</td>
+<td><code>tmp/orca/src/shared/source-control/ai/generation/commit-message-agent-spec.ts:117–200</code>,
+<code>tmp/orca/src/shared/source-control/ai/generation/commit-message-agent-specs-primary.ts:35–247</code>,
+<code>tmp/orca/src/shared/source-control/ai/generation/commit-message-agent-specs-secondary.ts:25–318</code>,
+<code>tmp/orca/src/shared/source-control/ai/generation/commit-message-plan.ts:81–170</code>,
+<code>tmp/orca/src/shared/source-control/ai/generation/commit-message-prompt.ts:225–272</code>,
+<code>tmp/orca/src/shared/source-control/ai/generation/commit-message-model-parsers.ts</code>,
+<code>tmp/orca/src/main/text-generation/models/codex-model-list-discovery.ts:34–110</code>,
+<code>tmp/orca/src/shared/source-control/ai/settings/source-control-ai-settings.ts:32–66</code></td></tr>
+<tr><td>대용량</td><td>로컬 diff와 커밋용 패치는 스트림을 읽어 앞 10MiB까지만 보관한다. diff 유효성은 전체 바이트의 SHA-256으로 판정한다.
+블록 변경은 Git이 디스크에 쓴 전체 패치에서 잘라 적용한다. GitHub CLI의 PR diff와 로그는 조회가 끝난 뒤 자른다. PR 초안에는 커밋 목록 8천 자와 패치 3만 2천 자까지 제공한다.</td><td><code>tmp/orca/src/main/git/source-control/git-show-max-bytes.ts:1–2</code></td></tr>
+</tbody></table>
+<h3>pepo가 orca와 다르게 둔 것</h3>
+<ul>
+<li>Claude와 Codex는 pepo가 처음 P4에서 확인한 인수(<code>-p --tools "" --no-session-persistence</code>, <code>exec --sandbox read-only --ephemeral</code>)를 그대로 쓴다. 나머지 12개는 orca의 인수 그대로다.</li>
+<li>모델을 비워 두면 에이전트의 기본 모델을 쓴다. orca는 자기 기본 모델(sonnet 등)을 지정해 보낸다. 사용자가 그 에이전트에 이미 정해 둔 모델을 따르는 쪽이 놀랄 일이 적다. 모델 지정이 꼭 필요한 CLI(Amp, Cursor, Copilot)에는 orca의 기본값을 보낸다.</li>
+<li>"템플릿에서 시작"의 기본값은 켜짐이다(orca는 꺼짐). 2026-12-16부터 항상 템플릿을 채워 왔고, 끄는 길을 새로 만들었다.</li>
+<li>브랜치 이름을 바꿀 때 폴더 이름은 바꾸지 않는다. pepo에서 worktree 경로는 실행 중인 터미널과 에이전트가 서 있는 곳이라 브랜치와 표시 이름만 바꾼다.</li>
+</ul>
+<h3>데몬과 저장소</h3>
+<p>계약 <code>2.11.0</code>의 <code>workspace.source</code>, <code>workspace.review</code>, <code>workspace.local</code>,
+<code>workspace.board</code>, <code>workspace.assist</code>를 TUI와 CLI가 공유한다. <code>src/pepo/contracts/rpc.py</code>에서 도메인별 action과 요청을 정의하고
+응답은 작업별 추가 필드를 허용한다. CLI는 <code>pepo workspace source|review|local|board &lt;action&gt; [worktree] --data '{...}'</code>와
+<code>pepo workspace assist agents|models [agent]</code>다. 변경 이벤트는 <code>workspace.updated</code>,
+Git 오류는 <code>WORKSPACE_FAILED (1006)</code>, 생성 취소는 <code>GENERATION_CANCELLED (1007)</code>다.</p>
+<p>되돌릴 수 없거나 밖으로 나가는 동작(변경 취소, force push, 중단, 리베이스, 병합, 강제 제거, 보관, 포크 원격 추가)은 앱 안의 사람만 시작할 수 있고, CLI에는 "Confirm this action in pepo"라고 답한다.
+정리 규칙을 지금 돌리는 것은 소유자가 정한 규칙을 그대로 적용하는 일이라 CLI에서도 된다.</p>
+<p><b>비밀값 가리기.</b> P4 코드에서 나가는 오류와 도구 출력은 모두 <code>workspace/masking.py</code>의 한 함수를 지난다. <code>workspace.*</code> 요청의 모든 실패 경로(RPC 오류의 글과 data, Git 오류, 시스템 오류, 잘못된 값),
+동기화 결과 문구, gh 오류와 CI 로그, 생성기의 실패 출력, Linear 오류, 자동 정리와 브랜치 이름 변경이 남기는 로그 줄이 해당한다.
+가리는 것은 주소 속 <code>사용자:비밀번호@</code>와 http(s)의 <code>토큰@</code>, 커넥터 토큰(GitHub, Slack, Telegram, Discord, Linear), <code>sk-ant-</code>와 <code>sk-</code> 키, AWS 키, GitLab·Google 키, JWT, PEM 개인 키, <code>Bearer</code>,
+그리고 이름에 token, secret, password, api key, credential, auth가 든 <code>이름=값</code>과 <code>--이름 값</code>이다. <code>git@호스트</code>의 사용자 이름과 "tokens: 3" 같은 평범한 글은 그대로 둔다.
+diff 본문은 가리지 않는다. 사용자가 그대로 읽어야 하는 자기 파일이기 때문이다.</p>
+<p><b>재접속.</b> TUI는 연결이 끊기면 3초마다 다시 붙는다. 열려 있던 P4 화면(Source Control, PR, Board, Cleanup, Ports, Explorer)은 닫히지 않고, 다시 붙으면 스스로 새로 읽는다. 쓰고 있던 PR 양식은 건드리지 않는다.
+터미널 탭도 같다. 끝났다는 신호 없이 연결만 끊기면 끝난 것으로 보지 않고, 데몬이 돌아오면 1초 간격으로 스스로 다시 붙어 새 스냅샷으로 화면을 다시 그린다(터미널은 pty host에서 계속 돈다). 새 데몬에 그 터미널이 없을 때만 "process exited"를 보인다.
+Source Control과 PR 화면은 창 전체를 덮는다. 예전의 98% 너비 상자는 가장자리 한두 칸에 사이드바와 패널의 글자를 남겼다(2026-12-20 점검에서 고침).</p>
+<p><b>환경 변수 두 개.</b> <code>PEPO_TRASH</code>는 Explorer가 지운 것을 옮길 폴더를 바꾼다. <code>PEPO_NO_AUTO_RENAME</code>이 설정되어 있으면 브랜치 이름 자동 변경이 돌지 않는다.
+테스트와 스크립트용이다. 가짜 워커가 바다 생물 이름의 worktree에서 일을 시작할 때 사용자의 실제 생성 에이전트를 부르지 않게 하려고 <code>tests/conftest.py</code>와 E2E 환경이 둘 다 설정한다.</p>
+<p><code>009_p4_gaps.sql</code>은 worktrees에 연결한 GitHub 이슈와 Linear 이슈, projects에 정리 규칙(JSON)을 추가하고, 무시한 정리 항목과 정리 실행 기록 표를 만든다. 모두 선택 열이라 기존 행은 그대로다.
+보드의 열은 <code>settings.json</code>의 <code>workspace_statuses</code>에 둔다. 탐색 위치와 작성 중인 초안은 데몬 재시작을 넘어 복원하지 않는다. 휴지통 되돌리기 목록은 v2.14부터 파일에 남아서 복원된다.</p>
+</section>
+<section id="tests">
+<h2>검증 기록과 완료 판단</h2>
+<p>macOS에서 임시 저장소와 별도 데몬을 사용했다. OAuth 로그인, 외부 AI, 실제 GitHub·Linear 쓰기는 수행하지 않았다.
+사용자 설정과 tmux 서버를 공유하지 않도록 테스트 픽스처가 HOME과 PEPO 경로, 인증 공급자, 소켓, 휴지통을 격리한다.</p>
+<h3>항목별 검토</h3>
+<table><thead><tr><th>완료 기준</th><th>검증한 범위</th><th>남은 차이 (제외 목록, P6, 환경의 한계만)</th></tr></thead><tbody>
+<tr><td>1. Source Control</td><td>실제 Git, 로컬 bare 원격, 변경 분류와 개별·전체 처리, 충돌, 갱신, 게시, orca의 동기화 줄 전부, 멈춘 작업 다섯 가지의 표시·계속·중단, 브랜치 이름 자동 변경, 로컬 기준 브랜치 따라가기</td><td>SSH 키, 자격 증명 도우미 같은 실제 원격 인증은 이 컴퓨터의 계정을 써야 해서 돌리지 않았다. 원격 저장소(ssh)는 P6</td></tr>
+<tr><td>2. Diff</td><td>기준 브랜치·index·작업 트리, 줄 번호, 파일 이동, 텍스트 블록 작업, 그림 다섯 형식의 정보, cp949·UTF-16·직접 고른 인코딩, 여러 쪽 패치와 10MiB를 넘는 패치의 블록 작업</td><td>그림을 화면에 그리는 것은 터미널에서 할 수 없다(시스템 뷰어로 연다)</td></tr>
+<tr><td>3. 노트</td><td>범위와 파일 노트, 실패 시 유지, 밀린 줄 따라가기, 고쳐진 줄의 Stale, 재시작 후 전송, 터미널 에이전트가 받은 것을 그 에이전트의 화면과 훅으로 확인</td><td>없음</td></tr>
+<tr><td>4. AI 커밋</td><td>스테이지 범위, 14개 에이전트의 인수와 출력 형식, 모델·effort·추가 인수·Custom command, 제공자별 모델 찾기 일곱 가지 형식, 편집, 재생성, 취소, 변경된 index 거절</td><td>실제 제공자 응답은 받지 않았다(스크립트가 CLI 자리를 대신함). 14개 CLI가 이 컴퓨터에 모두 설치되어 있지 않다</td></tr>
+<tr><td>5. AI PR</td><td>템플릿·기준·제목·본문, Draft, 중복 방지, 포크 원격으로 push와 <code>소유자:브랜치</code>, 만들기 기본값 네 가지, 연결한 이슈의 규칙</td><td>실제 GitHub에 PR을 만들지 않았다</td></tr>
+<tr><td>6. PR 페이지</td><td>대화, diff, 줄 댓글, 최신 커밋 확인, 병합, 봤음 표시, 라벨, 담당자, 반응, 스레드 해결, 포크 push 대상, 스택 병합과 merge queue</td><td>다른 호스팅은 P6. 실제 GitHub 쓰기는 하지 않았다</td></tr>
+<tr><td>7. Checks</td><td>PR과 브랜치, 검사 분류, 단계·로그·재실행·실패 전달, 외부 CI 링크, Refresh, 인증과 API 오류 대역</td><td>실제 서비스의 갱신 지연은 재현하지 않았다</td></tr>
+<tr><td>8. 정리</td><td>보호 조건 전부, 프로젝트별 규칙, 자동 실행과 기록, 보관과 되살리기, 이름을 입력하는 강제 제거, 무시, squash와 병합된 PR 증거, 개별·일괄 확인과 재검사, 부분 실패, 경로 교체 거부</td><td>끊긴 SSH 보호는 P6</td></tr>
+<tr><td>9. 보드</td><td>사용자 열, 여러 카드 이동·고정·올리기, 필터 조합, Linear 양방향 연동, 검색, 저장, 작업 공간 열기와 병합 결과 반영</td><td>실제 Linear 계정으로는 확인하지 않았다(테스트용 가짜 서버). 끌어 놓기는 제외 목록</td></tr>
+<tr><td>10. Ports</td><td>macOS 실제 루프백 서버, PID와 경로 연결, 명령행으로 찾기, 브라우저 인수 대역, 종료와 갱신</td><td>Linux는 가상 /proc으로만 확인했다(이 컴퓨터는 macOS). 원격 포트 전달은 P6</td></tr>
+<tr><td>11. Explorer</td><td>트리, 경로 검색, 내용 검색, 필터, 생성·변경, 휴지통과 되돌리기, 영구 삭제, 링크와 외부 편집기 실행</td><td>내장 편집기와 끌어 놓기는 제외 목록</td></tr>
+<tr><td>12. 설정과 UI</td><td>패널·팔레트·설정과 Pilot, 78×20 스냅샷 7개, 생성기 고르기와 모델 목록, 정리 규칙과 지금 실행, 프로젝트 규칙, 보드 연동</td><td>없음</td></tr>
+<tr><td>13. 계약과 데이터</td><td>7→9 마이그레이션 전후의 프로젝트 설정, worktree, 봇, 채팅·이벤트, 자동화와 레이아웃, 외래 키, RPC, 데몬 재시작, 열린 화면의 재접속, 에이전트가 도는 동안의 반복 화면 전환</td><td>실제 사용자 DB는 열지 않았다</td></tr>
+<tr><td>14. 예외와 보호</td><td>빈 이력, detached HEAD, 한글·특수 경로, Git·gh 부재, 작업 대상 변경 확인, 모든 오류·로그 경로의 비밀값 가리기</td><td>없음</td></tr>
+<tr><td>15–17. 검증과 문서</td><td>아래 결과, E2E와 <a href="../TRY.md">재현 절차</a></td><td>남은 칸은 제외 목록, P6, 계정이 필요한 환경뿐이라 P4를 끝난 것으로 본다</td></tr>
+</tbody></table>
+<h3>끝까지 연결한 흐름</h3>
+<p><code>tests/e2e/test_p4_workspace.py</code>는 실제 데몬과 소켓을 사용한다.</p>
+<ol>
+<li>프로젝트 등록, worktree 생성, 가짜 채팅 에이전트 실행과 파일 변경을 Git 상태로 확인했다.</li>
+<li>diff 줄에 노트를 작성하고 에이전트에 보낸 뒤 파일의 수정 결과를 다시 읽었다.</li>
+<li>stage, 가짜 Claude 초안, 문구 수정, 커밋과 로컬 원격 게시를 실행했다.</li>
+<li>가짜 gh로 PR 생성과 검사 조회를 연결했다. PR 상세 창은 별도 Pilot으로 검사했다.</li>
+<li>실패 로그를 전달하고 가짜 채팅에 수정 명령을 추가로 보냈다. 다시 push하고 실패한 검사 재실행 뒤 성공 응답을 확인했다.</li>
+<li>모의 PR 병합 후 로컬 기준 브랜치를 fast-forward하고 보드와 정리 결과를 확인했다.</li>
+<li>격리된 tmux에서 임시 HTTP 서버의 주소를 실행 대역으로 전달하고 실제 서버에 SIGTERM을 보내 목록에서 사라짐을 확인했다.</li>
+<li>같은 환경에서 Explorer가 실행한 시험용 외부 편집기가 README를 고치고 Source Control에서 diff를 읽었다.</li>
+<li><b>터미널 에이전트로 노트 보내기.</b> 가짜 터미널 에이전트를 띄우고 노트 두 개를 보냈다. 에이전트가 실행한 UserPromptSubmit 훅에 두 노트가 한 프롬프트로(파일, 줄, 해당 코드와 함께, 붙여넣기 표시 없이) 들어 있고, 에이전트 화면에 그 프롬프트와 "Turn finished."가 보이며, 데몬의 에이전트 줄이 바뀌고 노트가 지워졌다.</li>
+<li><b>재접속.</b> tmux 안의 TUI에서 Source Control을 연 채 데몬을 끄고, 그사이 파일을 바꾸고, 데몬을 다시 켰다. 키를 누르지 않아도 같은 화면에 새 diff가 나타났고 그 화면에서 Ctrl+S로 올린 것이 새 연결로 들어갔다. 보드도 같은 방식으로, 끊긴 사이 다른 쪽에서 옮긴 카드가 열린 화면에 나타났다.</li>
+<li><b>에이전트가 도는 동안 화면 전환.</b> 가짜 터미널 에이전트 둘이 권한을 묻고 기다리는 동안 Source Control, Board, Cleanup, Explorer, Ports, Checks를 세 바퀴 열고 닫았다. 화면마다 제 내용이 나왔고, 두 에이전트는 그대로 기다리다가 답을 받자 끝났다.</li>
+</ol>
+<h3>회귀 검사와 재현 명령</h3>
+<pre><code>unset NO_COLOR TMUX TMUX_PANE
+export PEPO_HOME="$(mktemp -d)" PEPO_NO_CLIPBOARD=1
+.venv/bin/pytest -q tests/test_p4_*.py tests/e2e/test_p4_workspace.py tests/contracts tests/workspace tests/git
+.venv/bin/ruff check
+.venv/bin/ruff format --check</code></pre>
+<p><strong>이번 작업의 실행 결과(2026-12-20)</strong>: <code>tests/test_p4_*.py</code> 9개 파일과 <code>tests/e2e/test_p4_workspace.py</code> 8건, <code>tests/contracts</code>, <code>tests/workspace</code>, <code>tests/git</code>, <code>tests/connectors_linear</code>, <code>tests/daemon</code>을 합쳐 327건을 돌렸다.
+첫 실행에서 326건이 통과하고 tmux 재접속 테스트 1건이 실패했다. 원인은 테스트 도우미였다. 팔레트가 열렸는지를 사이드바에도 늘 보이는 "Search"라는 글로 판단해서, 컴퓨터가 바쁠 때 첫 글자가 팔레트에 닿지 않았다. 그 화면에만 있는 글을 기다리고 다시 시도하게 고친 뒤 E2E 파일을 다시 돌려 8건이 모두 통과했다.
+함께 건드린 곳을 확인하려고 <code>tests/tui</code>(579건 통과, 1건 제외)와 <code>tests/orchestration</code>, <code>tests/bots</code>, <code>tests/agents</code>, <code>tests/store</code>, <code>tests/automations</code>, <code>tests/attention</code>(828건 통과)도 돌렸다.
+<code>ruff check</code>와 <code>ruff format --check</code>는 통과했다.
+전체 묶음은 다른 갈래(P5, 설치와 배포)와 합친 뒤 통합 단계에서 돌렸다. 아래 명령에서 테스트 경로를 빼고 <code>PEPO_SLOW=1</code>을 더한 것이다(<code>.venv/bin/pytest -q --tb=short -ra</code>).
+<strong>통합 뒤 전체 실행 결과(2026-12-20, 계약 v2.13)</strong>: 2,566건 통과, 실패 0건, 제외 1건(기존 <code>test_glyphs_allowlist.py:62</code>), 경고 11건, 스냅샷 25개 통과, 약 15분 반.
+그 앞의 첫 전체 실행에서는 1건이 실패했다. <code>tests/p5_data/test_cli_daemon.py::test_usage_cli</code>가 시계를 테스트를 모을 때 읽어서, 전체 묶음에서는 몇 분 뒤에 돌 때 "resets in"의 분이 어긋났다. 테스트가 도는 때 읽게 고쳤다.
+함께 고친 것: tmux 팔레트 도우미(<code>tests/e2e/screens.py</code>)가 사이드바에도 늘 있는 "Search" 대신 팔레트 제목을 기다린다.
+화면이 바뀐 스냅샷 다섯 개(Source Control, Board, Cleanup, Explorer, Pull requests)는 키 안내와 버튼이 늘어서 다시 만들었고, Ports와 Checks는 그대로다.
+<strong>공개 전 마지막 점검 뒤의 전체 실행 결과(2026-12-20, 커밋 <code>33bae8f</code>)</strong>: 같은 명령으로 2,580건 통과, 실패 0건, 제외 1건(같은 것), 경고 11건, 스냅샷 25개 통과, 857.89초(14분 17초). 한 번에 통과했다.
+이 점검에서 Source Control, Pull requests, Checks 스냅샷 세 개를 다시 만들었다(두 화면이 창 전체를 덮게 바뀌었다). 고친 것은 <code>docs/12-packaging.html</code> 12절에 있다.</p>
+<p><strong>라운드 2(2026-12-20, 계약 v2.14)</strong>: 남겨 두었던 네 가지를 채웠다. 댓글의 @멘션 자동 완성(<code>workspace.review</code>의 <code>mentions</code>, <code>src/pepo/workspace/mentions.py</code>), 보드의 상태 아이콘(<code>workspace.board</code>의 <code>column_icon</code>, <code>src/pepo/tui/screens/board_icons.py</code>), Antigravity 생성 출력의 중괄호 복구(<code>src/pepo/workspace/antigravity_stream.py</code>), 데몬 재시작을 넘는 휴지통 되돌리기 목록(<code>local_extra.UndoStack</code>)이다.
+확인: <code>tests/test_p4_pr_page.py</code>(멘션 규칙, 가짜 gh로 후보 모으기, Pilot으로 Tab 완성), <code>tests/test_p4_cleanup.py</code>(아이콘 저장과 거절, 옛 설정 고치기, Pilot으로 아이콘 고르기, ASCII 표시), <code>tests/test_p4_generators.py</code>(여러 줄 이벤트, 로그 줄, 오류 종류별 문구), <code>tests/test_p4_local.py</code>(다시 켠 뒤 되돌리기, 비워진 휴지통, 깨진 파일). Board 스냅샷은 상태 이름 앞에 표시가 생겨서 다시 만들었다.</p>
+<p><strong>라운드 2를 합친 뒤의 전체 실행 결과(2026-12-20, 계약 v2.15, 커밋 <code>d7b0419</code>의 코드)</strong>: 같은 명령으로 2,774건 통과, 실패 0건, 제외 1건(같은 것), 경고 18건, 스냅샷 25개 통과, 955.91초(15분 55초). 한 번에 통과했다. 그 앞의 합친 직후 실행은 1건이 실패했다(<code>tests/agents/test_r2_agent_cli.py</code>가 계약 버전을 2.14.0으로 못박아 두었다. "2.14.0 이상"으로 고쳤다). README의 Board 화면 그림은 상태 표시가 보이게 다시 찍었다.</p>
+<p><strong>마지막 점검 뒤의 전체 실행 결과(2026-12-20, 계약 v2.15):</strong> 같은 명령으로 2,783건 통과, 실패 0건, 제외 1건(같은 것), 경고 17건, 스냅샷 25개 통과, 981.69초(16분 21초). 한 번에 통과했다. 고치기 전의 같은 실행은 2,774건 통과였다. 이 점검에서 고친 것은 ROADMAP의 "마지막 점검"과 <code>docs/10-p5.html</code> 4절, <code>docs/11-p5-accounts.html</code> 10.3절에 있다.</p>
+<p>2026-12-16까지의 구현 커밋은 <code>a8bcb04</code> (PR·Checks), <code>920b7ef</code> (로컬 도구), <code>0f6720b</code> (소스 관리),
+<code>3a5b4f7</code> (공통 계약·설정·보드·정리·통합), <code>fa76c5d</code> (데이터 보존과 커서 검증),
+<code>63a9c8e</code> (프로젝트 창 종료 시 조회 처리)다. 이번에 채운 부분은 병합 커밋 <code>cfad7d1</code>에 들어 있다.</p>
+</section>
+</main></body></html>

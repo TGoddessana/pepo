@@ -1,0 +1,16 @@
+{
+  "settings.title": "Settings",
+  "settings.search": "Search settings",
+  "settings.keys": "Up/Down move   Tab menu or section   Enter change   / search   Esc close",
+  "settings.load_failed": "Could not read settings: {detail}",
+  "settings.open_failed": "{section} could not open: {detail}",
+  "settings.update_failed": "Could not change it: {detail}",
+  "settings.env_wins": "{env} is set, so it wins over this setting.",
+  "settings.on": "On",
+  "settings.off": "Off",
+  "settings.skill.checking": "Checking install",
+  "settings.skill.unknown": "Could not check install",
+  "settings.skill.installed": "Installed",
+  "settings.skill.missing": "Not installed",
+  "settings.skill.install": "Install"
+}

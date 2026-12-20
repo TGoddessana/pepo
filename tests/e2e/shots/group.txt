@@ -1,0 +1,50 @@
+ pepo                                                                                                                                                                              ● 2 need you   17:43
+                                  1 # release-room                                                                                                                  Home   Source Control   Checks
+ BOTS                         2  # release-room  scout, nova                                               reply: only when mentioned                               Ports   Explorer
+▌ ? scout
+   ○ Home Chat                    you                                                                        17:43                   MEMBERS                       2 need you · 1 in progress
+   ○ # release-room (room)          @scout is the rounding fix ready for review?                                                     ○ scout                 idle
+ ○ nova                     now     ```                                                                                              ○ nova                  idle  NEEDS YOU                          2
+                                    !say PR 881 is up. @nova can you review it?                                                                                    ? #2 Which branch should the ho… now
+ GROUPS                       1     ```                                                                                                                            ! Fake Agent needs permission for B…
+ # release-room          2 bots     → to scout
+                                                                                                                                                                   IN PROGRESS                        1
+ PROJECTS                     1   scout                                                                      17:43                                                 ● #1 Fix checkout total rounding now
+ acme-web                    3      PR 881 is up. @nova can you review it?
+ ○ main                     now     ↳ handed off to nova (mention)                                                                                                 WAITING                            0
+   /private/var/folders/xf/6fq…
+ ! flaky-cart               1 ?   nova                                                                       17:43                                                 SUGGESTIONS                        0
+   1 terminal                       PR 881 is up. @nova can you review it?                                                                                         Suggestions arrive later.
+   ! fake · needs permissi… now
+ ✓ fix-rounding             now
+   checkout totals off by a ce…
+   ✓ fake · done            now
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                  @Name to wake a bot · Enter send
+                                  Enter send  @ mention  ^S stop chain                                                                      Stop chain  ^S
+  ^K  search    ^N  new workspace    Enter  open    ^L  panel    ?  help                                                                                                         ! 2 need you  ○ daemon

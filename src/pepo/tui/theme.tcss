@@ -1,0 +1,67 @@
+/* Base rules shared by every pepo screen (docs/05 principles 1-10). Widget files add their own CSS;
+   colors always come from theme variables ($status-*, $pane-*), never literals. */
+
+Screen {
+    background: $pane-main;
+}
+
+/* 1. areas by background, no borders */
+.pane-sidebar { background: $pane-sidebar; border: none; padding: 0 1; }
+.pane-panel   { background: $pane-panel;   border: none; padding: 0 1; }
+.pane-bar     { background: $pane-bar;     height: 1; padding: 0 1; }
+
+/* 2/4. section label: bold grey uppercase, count right-aligned, blank line above */
+.section-label { color: $section-label; text-style: bold; margin-top: 1; }
+
+/* 4. three brightness levels */
+.meta  { color: $text-muted; }
+.past  { color: $text-disabled; }
+
+/* 5. right-aligned meta: put it in a Horizontal row with width: auto */
+.row       { height: 1; }
+.row .grow { width: 1fr; }
+.row .meta { width: auto; }
+
+/* 7. focus: row background + left accent bar. Every row keeps the bar's column, so the text does
+   not move when a row gets the focus. */
+ListView > ListItem { border-left: blank; }
+ListView > ListItem.-highlight {
+    background: $pane-row-focus;
+    border-left: outer $focus-bar;
+}
+
+/* the sidebar's search is a filled field, not a row. Its border is half a cell of the same color,
+   so it reads as two rows with half a row of air around. The focus brightens it. */
+Sidebar ListView > ListItem.kind-nav-search {
+    border: inner $field; margin: 0 1; padding: 0 0 0 1; background: $field;
+}
+Sidebar ListView > ListItem.kind-nav-search.-highlight {
+    border: inner $field-focus; background: $field-focus;
+}
+/* blank rows part the sections */
+Sidebar ListView > ListItem.kind-space { height: 2; }
+/* a short window: a plain search row, one blank row above a section, no other gaps */
+Sidebar.-compact ListView > ListItem.kind-nav-search {
+    border: none; border-left: blank; margin: 0; padding: 0 2; background: $pane-sidebar;
+}
+Sidebar.-compact ListView > ListItem.kind-nav-search.-hovered { background: $pane-row-hover; }
+Sidebar.-compact ListView > ListItem.kind-nav-search.-highlight {
+    border: none; border-left: outer $focus-bar; background: $pane-row-focus;
+}
+Sidebar.-compact ListView > ListItem.kind-space { height: 1; }
+Sidebar.-compact ListView > ListItem.-gap-before { margin-top: 0; }
+
+/* 6. status colors */
+.st-working { color: $status-working; }
+.st-needs   { color: $status-needs; }
+.st-waiting { color: $status-waiting; }
+.st-done    { color: $status-done; }
+.st-failed  { color: $status-failed; }
+.st-idle    { color: $status-idle; }
+
+/* 8. chat messages: speaker label + indent, capped width */
+.chat-message { max-width: 72; padding: 0 0 0 2; }
+
+/* lane D: modals dim the screen under them instead of hiding it (Screen above is opaque) */
+ModalScreen { background: $pane-main 60%; }
+AddMenu { background: transparent; }  /* a small menu next to its button: nothing is dimmed */

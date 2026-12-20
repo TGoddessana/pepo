@@ -1,0 +1,476 @@
+#!/usr/bin/env python3
+"""Fake coding agent for tests: no tokens. Behaves like `claude` where pepo looks:
+- takes `--settings <json-or-file>` and runs its hook commands with a Claude-shaped JSON payload
+  on stdin (same pipeline as the real agent),
+- draws a small screen on its TTY and reads prompts from stdin,
+- scenario "basic": UserPromptSubmit -> PreToolUse(Bash) -> PermissionRequest (waits for y/n)
+  -> PostToolUse -> Stop; "n" sends Interrupt(permission_denied) and no Stop, like Claude 2.1.341.
+  "quick": UserPromptSubmit -> Stop.
+  "ask": PreToolUse(AskUserQuestion) -> PermissionRequest(AskUserQuestion) (waits for an answer)
+  -> PostToolUse -> Stop.
+  "interrupt": UserPromptSubmit -> PreToolUse(Bash) -> Interrupt(stop), no Stop (Esc).
+  "fail": UserPromptSubmit -> StopFailure (API error ends the turn).
+  "trust": prints a "Do you trust the files in this folder?" dialog and waits for Enter before
+  SessionStart (the real trust prompt comes before any hook).
+  "bypass": Claude's full-access warning ("WARNING: Claude Code running in Bypass Permissions
+  mode") before any hook. Enter means "No, exit", "2" accepts and goes on like "quick".
+  "run": a scripted agent with a Bash tool. Every prompt line starting with "!bash " is run as a
+  shell command (PreToolUse(Bash) -> command -> PostToolUse, or PostToolUseFailure on a non-zero
+  exit), its output printed under the command, then Stop. A prompt with no "!bash " line is a
+  quick turn. A line starting with "!perm " is the same, but asks for permission first
+  (PermissionRequest) and goes on with the next line when it is denied by a hook. A pepo mail
+  pointer ("You have N orchestration messages ... Run `pepo orchestration
+  check`.") is printed as "mail: <line>" and, unless FAKE_AGENT_AUTO_CHECK=0, its command is run
+  like a "!bash " line, so the mail shows on screen. The python running this script comes first on
+  PATH for commands, so `pepo` resolves to the same install as the daemon.
+  "steer": a raw terminal with Claude's prompt box (a ruled "\u276f" row), read while it works. A
+  turn lasts FAKE_AGENT_WORK_S (default 30) unless its prompt is a mail pointer, which runs its
+  `check` and ends. A line typed mid-turn and submitted with Enter sends UserPromptSubmit at once
+  and is read at the next step of the same turn. Esc sends Interrupt(stop); a queued line is then
+  the next turn. A prompt with "!perm" opens a permission dialog in place of the box: Enter
+  allows, Esc sends Interrupt(permission_denied).
+  With FAKE_AGENT_TRANSCRIPT_DIR set, prompts and answers go to <dir>/<session id>.jsonl, shaped
+  like Claude's transcript, and hooks name it as transcript_path.
+A permission prompt is answered by the first of: y/n on the terminal (also 1/2, as in Claude's own
+list), or a PermissionRequest hook that prints hookSpecificOutput.decision. The dialog is on screen
+while the hooks wait, as in Claude, and leaves when it is answered. Like Claude 2.1.346 (docs/07 S1)
+an answer on the terminal does not end the waiting hook, a hook's deny lets the turn go on and sends
+no Interrupt, and a "n" ends the turn with Interrupt(permission_denied).
+Timing: FAKE_AGENT_STEP_MS (default 150) between steps.
+"""
+
+import argparse
+import json
+import os
+import re
+import select
+import subprocess
+import sys
+import time
+import uuid
+
+MAIL_POINTER = re.compile(r"You have \d+ orchestration messages?\b.*?Run `([^`]+)`")
+
+PASTE_START, PASTE_END = "\x1b[200~", "\x1b[201~"  # bracketed paste
+
+
+def load_settings(raw):
+    if not raw:
+        return {}
+    if os.path.exists(raw):
+        with open(raw) as f:
+            return json.load(f)
+    return json.loads(raw)
+
+
+class Agent:
+    def __init__(self, settings, session_id, cwd):
+        self.hooks = settings.get("hooks", {})
+        self.session_id = session_id
+        self.cwd = cwd
+        self.step = int(os.environ.get("FAKE_AGENT_STEP_MS", "150")) / 1000
+        self.typed = b""  # read from the terminal, not used yet
+        d = os.environ.get("FAKE_AGENT_TRANSCRIPT_DIR")
+        self.transcript = os.path.join(d, f"{session_id}.jsonl") if d else ""
+
+    def record(self, role, text):
+        if self.transcript:
+            with open(self.transcript, "a") as f:
+                f.write(json.dumps({"type": role, "message": {"role": role, "content": text}}) + "\n")
+
+    def readline(self):
+        """One line from the terminal, "" at its end. Not sys.stdin: ask() also waits on hooks."""
+        while b"\n" not in self.typed:
+            try:
+                data = os.read(0, 4096)
+            except OSError:
+                data = b""
+            if not data:
+                rest, self.typed = self.typed, b""
+                return rest.decode(errors="replace")
+            self.typed += data
+        line, _, self.typed = self.typed.partition(b"\n")
+        return line.decode(errors="replace") + "\n"
+
+    def ask(self, tool, tool_input):
+        """A permission prompt. ("allow" | "deny", message): message is None when the user answered
+        in the terminal."""
+        payload = json.dumps({"hook_event_name": "PermissionRequest", "session_id": self.session_id,
+                              "cwd": self.cwd, "transcript_path": self.transcript, "tool_name": tool,
+                              "tool_input": tool_input}).encode()
+        waiting = {}
+        for group in self.hooks.get("PermissionRequest", []):
+            for h in group.get("hooks", []):
+                if h.get("type") == "command":
+                    p = subprocess.Popen(h["command"], shell=True, stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE)
+                    p.stdin.write(payload)
+                    p.stdin.close()
+                    waiting[p.stdout.fileno()] = (p, [])
+        self.say(f"! Allow {tool}({tool_input.get('command')})? [y/n]")
+        sys.stdout.write("\x1b7")  # the list is wiped from here once it is answered
+        self.say("❯ 1. Yes")
+        self.say("  2. No")
+        self.say("Esc to cancel")
+        answer = None
+        while answer is None:
+            if b"\n" in self.typed:
+                word = self.readline().strip().lower()
+                answer = ("allow" if word[:1] in ("y", "1") else "deny", None)
+                break
+            ready, _, _ = select.select([0, *waiting], [], [])
+            if 0 in ready:
+                data = os.read(0, 4096)
+                if not data:
+                    answer = ("deny", None)
+                self.typed += data
+            for fd in [f for f in ready if f]:
+                p, out = waiting[fd]
+                data = os.read(fd, 65536)
+                if data:
+                    out.append(data)
+                    continue
+                del waiting[fd]
+                p.wait()
+                try:
+                    said = json.loads(b"".join(out))["hookSpecificOutput"]["decision"]
+                    answer = answer or (said["behavior"], said.get("message", ""))
+                except (ValueError, KeyError, TypeError):
+                    pass  # no answer from this hook: the prompt stays
+        sys.stdout.write("\x1b8\x1b[J")
+        sys.stdout.flush()
+        self.left = waiting  # hooks that still wait: Claude does not end them either
+        return answer
+
+    def hook(self, event, **fields):
+        payload = {"hook_event_name": event, "session_id": self.session_id, "cwd": self.cwd,
+                   "transcript_path": self.transcript, **fields}
+        for group in self.hooks.get(event, []):
+            matcher = group.get("matcher")
+            if matcher and fields.get("tool_name") and matcher not in ("*", fields["tool_name"]):
+                continue
+            for h in group.get("hooks", []):
+                if h.get("type") == "command":
+                    subprocess.run(h["command"], shell=True, input=json.dumps(payload).encode(),
+                                   timeout=10, check=False)
+
+    def say(self, text):
+        sys.stdout.write(text + "\r\n")
+        sys.stdout.flush()
+
+    def pause(self):
+        time.sleep(self.step)
+
+    def bash(self, cmd, ask=False):
+        """The "run" scenario's Bash tool. False when a "n" on the terminal ended the turn."""
+        self.hook("PreToolUse", tool_name="Bash", tool_input={"command": cmd})
+        if ask:
+            decision, message = self.ask("Bash", {"command": cmd})
+            if decision != "allow":
+                if message is None:
+                    self.hook("Interrupt", source="user", reason="permission_denied",
+                              via="terminal")
+                    self.say("● Permission denied.")
+                    return False
+                self.say(f"● Denied: {message}")
+                return True
+        self.say(f"● Bash({cmd})")
+        env = dict(os.environ)
+        env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+        try:
+            r = subprocess.run(cmd, shell=True, capture_output=True, text=True, env=env,
+                               timeout=float(os.environ.get("FAKE_AGENT_BASH_TIMEOUT", "120")))
+            out, err, code = r.stdout, r.stderr, r.returncode
+        except subprocess.TimeoutExpired:
+            out, err, code = "", "timed out", 124
+        for line in (out + err).splitlines():
+            self.say(f"  └ {line}")
+        if code == 0:
+            self.hook("PostToolUse", tool_name="Bash", tool_input={"command": cmd},
+                      tool_response={"stdout": out, "stderr": err})
+        else:
+            self.hook("PostToolUseFailure", tool_name="Bash", tool_input={"command": cmd},
+                      error=f"exit {code}: {err.strip()[:500]}")
+            self.say(f"  └ exit {code}")
+        return True
+
+    def run_script(self, prompt):
+        """scenario "run": !bash and !perm lines and mail pointers. False when the turn was cut."""
+        cmds = []
+        for line in prompt.splitlines():
+            line = line.strip()
+            mail = MAIL_POINTER.search(line)
+            if mail:
+                self.say(f"mail: {line}")
+                if os.environ.get("FAKE_AGENT_AUTO_CHECK", "1") != "0":
+                    cmds.append((mail.group(1), False))
+            elif line.startswith("!bash "):
+                cmds.append((line[len("!bash "):], False))
+            elif line.startswith("!perm "):
+                cmds.append((line[len("!perm "):], True))
+        for cmd, ask in cmds:
+            self.pause()
+            if not self.bash(cmd, ask):
+                return False
+        if not cmds:
+            self.say("● Done.")
+        return True
+
+    def run_turn(self, prompt, scenario):
+        first = prompt.strip().splitlines()[0] if prompt.strip() else ""
+        self.say(f"> {first if scenario == 'run' else prompt}")
+        self.hook("UserPromptSubmit", prompt=prompt)
+        self.pause()
+        if scenario == "quick":
+            self.say("● Done.")
+        elif scenario == "run":
+            if not self.run_script(prompt):
+                return
+        elif scenario == "ask":
+            q = {"questions": [{"question": "Which branch?", "header": "Branch",
+                                "multiSelect": False,
+                                "options": [{"label": "main"}, {"label": "release"}]}]}
+            self.hook("PreToolUse", tool_name="AskUserQuestion", tool_input=q)
+            self.hook("PermissionRequest", tool_name="AskUserQuestion", tool_input=q)
+            self.say("? Which branch? [1] main [2] release")
+            answer = self.readline().strip()
+            self.hook("PostToolUse", tool_name="AskUserQuestion", tool_input=q,
+                      tool_response={"answer": answer})
+            self.say(f"● You picked {answer}.")
+        elif scenario == "interrupt":
+            self.hook("PreToolUse", tool_name="Bash", tool_input={"command": "sleep 60"})
+            self.pause()
+            self.hook("Interrupt", source="user", reason="stop", via="terminal")
+            self.say("⎿ Interrupted by user")
+            return
+        elif scenario == "fail":
+            self.hook("StopFailure", error="API Error: 529 overloaded")
+            self.say("✗ API Error: 529 overloaded")
+            return
+        else:
+            cmd = "echo fake test run"
+            self.hook("PreToolUse", tool_name="Bash", tool_input={"command": cmd})
+            self.pause()
+            decision, message = self.ask("Bash", {"command": cmd})
+            if decision == "allow":
+                self.hook("PostToolUse", tool_name="Bash", tool_input={"command": cmd},
+                          tool_response={"stdout": "fake test run"})
+                self.say("● Bash(echo fake test run)  └ fake test run")
+            elif message is not None:
+                self.say(f"● Denied: {message}")  # by a hook: the turn goes on, no Interrupt
+            else:
+                self.hook("Interrupt", source="user", reason="permission_denied", via="terminal")
+                self.say("● Permission denied.")
+                return
+        self.pause()
+        self.hook("Stop", stop_hook_active=False)
+        self.say("✓ Turn finished.")
+
+
+class Steer:
+    """The "steer" scenario."""
+
+    RULE = "\u2500" * 60
+
+    def __init__(self, agent):
+        self.a = agent
+        self.out = ["* Fake Agent (pepo test double)"]
+        self.typed = ""
+        self.queue = []
+        self.dialog = False
+        self.work_s = float(os.environ.get("FAKE_AGENT_WORK_S", "30"))
+
+    def draw(self):
+        if self.dialog:
+            box = ["  Bash(echo hi)", "  Do you want to proceed?", "\u276f 1. Yes", "  2. No",
+                   "  Esc to cancel"]
+        else:
+            box = [self.RULE, "\u276f " + self.typed, self.RULE, "  ? for shortcuts"]
+        sys.stdout.write("\x1b[2J\x1b[H" + "\r\n".join(self.out[-20:] + box))
+        sys.stdout.flush()
+
+    def keys(self, timeout):
+        """One event: "esc", "enter", "eof", or None. Printable text goes into the prompt."""
+        if not select.select([0], [], [], timeout)[0]:
+            return None
+        data = os.read(0, 1)
+        if not data:
+            return "eof"
+        if data == b"\x1b":
+            return "esc"
+        if data in (b"\r", b"\n"):
+            return "enter"
+        while data[-1] >= 0x80 and len(data) < 4:
+            try:
+                data.decode()
+                break
+            except UnicodeDecodeError:
+                data += os.read(0, 1)
+        self.typed += data.decode(errors="replace")
+        if not select.select([0], [], [], 0)[0]:
+            self.draw()
+        return None
+
+    def submit(self):
+        text, self.typed = self.typed.strip(), ""
+        if text:
+            self.a.hook("UserPromptSubmit", prompt=text)
+        return text
+
+    def ask(self):
+        """The hook may wait for an answer from pepo; the dialog is up meanwhile, as in Claude."""
+        payload = {"hook_event_name": "PermissionRequest", "session_id": self.a.session_id,
+                   "cwd": self.a.cwd, "transcript_path": self.a.transcript, "tool_name": "Bash",
+                   "tool_input": {"command": "echo hi"}}
+        for group in self.a.hooks.get("PermissionRequest", []):
+            for h in group.get("hooks", []):
+                p = subprocess.Popen(h["command"], shell=True, stdin=subprocess.PIPE,
+                                     stdout=subprocess.DEVNULL)
+                p.stdin.write(json.dumps(payload).encode())
+                p.stdin.close()
+
+    def check(self, prompt):
+        mail = MAIL_POINTER.search(prompt)
+        if mail is None:
+            return False
+        env = dict(os.environ)
+        env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+        self.a.hook("PreToolUse", tool_name="Bash", tool_input={"command": mail.group(1)})
+        r = subprocess.run(mail.group(1), shell=True, capture_output=True, text=True, env=env)
+        self.out += ["mail: " + prompt, *(r.stdout + r.stderr).splitlines()]
+        self.a.hook("PostToolUse", tool_name="Bash", tool_input={"command": mail.group(1)})
+        return True
+
+    def turn(self, prompt):
+        """Returns "eof" when the terminal closed."""
+        self.out.append("> " + prompt.strip().splitlines()[0])
+        self.a.record("user", prompt)
+        if "!perm" in prompt:
+            self.dialog = True
+            self.ask()
+            self.draw()
+            while True:
+                k = self.keys(0.1)
+                if k == "eof":
+                    return k
+                if k in ("enter", "esc"):
+                    break
+            self.dialog = False
+            if k == "esc":
+                self.out.append("permission denied")
+                self.a.hook("Interrupt", source="user", reason="permission_denied")
+                self.draw()
+                return None
+            self.a.hook("PostToolUse", tool_name="Bash", tool_input={"command": "echo hi"})
+        end = time.monotonic() + (0 if self.check(prompt) else self.work_s)
+        self.draw()
+        while time.monotonic() < end:
+            k = self.keys(0.02)
+            if k == "eof":
+                return k
+            if k == "enter":
+                text = self.submit()
+                if text:
+                    self.queue.append(text)
+                self.draw()
+            elif k == "esc":
+                self.out.append("interrupted")
+                self.a.hook("Interrupt", source="user", reason="stop")
+                self.draw()
+                return None
+            elif k is None and self.queue and not self.typed:
+                text = self.queue.pop(0)
+                self.a.record("user", text)
+                self.check(text)
+                self.draw()
+        self.a.record("assistant", "Done.")
+        self.a.hook("Stop", stop_hook_active=False)
+        return None
+
+    def run(self, prompt):
+        import tty
+
+        tty.setraw(0)
+        self.draw()
+        if prompt:
+            self.a.hook("UserPromptSubmit", prompt=prompt)
+        while True:
+            if prompt and self.turn(prompt) == "eof":
+                return
+            prompt = self.queue.pop(0) if self.queue else None
+            if prompt:
+                continue
+            self.draw()
+            while not prompt:
+                k = self.keys(0.1)
+                if k == "eof":
+                    return
+                if k == "enter":
+                    prompt = self.submit() or None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--settings")
+    ap.add_argument("--scenario", default=os.environ.get("FAKE_AGENT_SCENARIO", "basic"))
+    ap.add_argument("--session-id", default=str(uuid.uuid4()))
+    ap.add_argument("--once", action="store_true", help="exit after the first turn")
+    # claude flags pepo passes; accepted so their values are not taken as the prompt
+    ap.add_argument("--model")
+    ap.add_argument("--permission-mode")
+    ap.add_argument("--append-system-prompt")
+    ap.add_argument("--effort")
+    ap.add_argument("--resume", help="continue that session id (SessionStart source: resume)")
+    ap.add_argument("prompt", nargs="?")
+    args, _unknown = ap.parse_known_args()  # accept claude flags we don't model
+    agent = Agent(load_settings(args.settings), args.resume or args.session_id, os.getcwd())
+    if args.scenario == "trust":
+        agent.say("Do you trust the files in this folder?")
+        agent.say(f"  {os.getcwd()}")
+        agent.say("> 1. Yes, proceed")
+        agent.say("  2. No, exit")
+        agent.say("Enter to confirm · Esc to exit")
+        if not agent.readline():
+            return
+        args.scenario = "quick"
+    if args.scenario == "bypass":
+        agent.say("WARNING: Claude Code running in Bypass Permissions mode")
+        agent.say("In Bypass Permissions mode, Claude Code will not ask for your approval before "
+                  "running potentially dangerous commands.")
+        agent.say("By proceeding, you accept all responsibility for actions taken while running "
+                  "in Bypass Permissions mode.")
+        agent.say("❯ 1. No, exit")
+        agent.say("  2. Yes, I accept")
+        agent.say("Enter to confirm · Esc to cancel")
+        if agent.readline().strip() != "2":
+            sys.exit(1)
+        args.scenario = "quick"
+    agent.say("* Fake Agent (pepo test double)")
+    agent.hook("SessionStart", source="resume" if args.resume else "startup")
+    prompt = args.prompt
+    if args.scenario == "steer":
+        Steer(agent).run(prompt)
+        agent.hook("SessionEnd", reason="exit")
+        return
+    while True:
+        if prompt:
+            agent.run_turn(prompt, args.scenario)
+            if args.once:
+                break
+        agent.say("> _")
+        line = agent.readline()
+        if not line:
+            break
+        if line.startswith(PASTE_START):  # a brief pasted into an open agent: one prompt
+            while PASTE_END not in line:
+                more = sys.stdin.readline()
+                if not more:
+                    break
+                line += more
+            line = line.replace(PASTE_START, "").replace(PASTE_END, "")
+        prompt = line.strip() or None
+    agent.hook("SessionEnd", reason="exit")
+
+
+if __name__ == "__main__":
+    main()

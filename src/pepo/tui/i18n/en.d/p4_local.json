@@ -1,0 +1,14 @@
+{
+ "local.ports.by_command": "(by command)",
+ "local.search": "Search in files",
+ "local.tree.search": "Search inside files (Enter). In the results: C match case, w whole word, e regular expression.",
+ "local.search.case": "Match case",
+ "local.search.word": "Whole word",
+ "local.search.regex": "Regular expression",
+ "local.search.count": "{count} line(s) in {files} file(s)   Enter opens at the line   s search again   Esc tree",
+ "local.search.more": "Showing the first 500.",
+ "local.tree.trash": "Move {path} to the trash?",
+ "local.tree.trash_folder": "Move {path} and all its contents to the trash?",
+ "local.tree.trashed": "Moved {path} to the trash. u brings it back.",
+ "local.tree.restored": "Restored {path}"
+}

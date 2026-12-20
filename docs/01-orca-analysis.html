@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>01. orca 분석: 구조, 프로세스, 기능 목록</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#fff; --ink:#1f2328; --muted:#59636e; --line:#d1d9e0;
+  --keep:#1a7f37; --keep-bg:#dafbe1; --drop:#cf222e; --drop-bg:#ffebe9;
+  --talk:#9a6700; --talk-bg:#fff8c5; --pick:#0969da; --pick-bg:#ddf4ff;
+  --term-bg:#0d1117; --term-ink:#c9d1d9;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif}
+header.top{position:sticky;top:0;z-index:10;background:#24292f;color:#fff;padding:10px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header.top b{font-size:16px;letter-spacing:.5px}
+header.top a{color:#c9d1d9;text-decoration:none;font-size:14px;padding:3px 8px;border-radius:6px}
+header.top a.on,header.top a:hover{background:#3d444d;color:#fff}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+h1{font-size:28px;margin:6px 0 16px}
+h2{font-size:22px;margin:44px 0 12px;padding-top:12px;border-top:2px solid var(--line)}
+h3{font-size:17px;margin:26px 0 8px}
+p{margin:8px 0}
+code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#eff1f3;padding:1px 5px;border-radius:4px}
+a{color:var(--pick)}
+.summary{background:var(--pick-bg);border:1px solid #9cd0ff;border-left:6px solid var(--pick);border-radius:10px;padding:14px 18px;margin:0 0 22px}
+.summary h4{margin:0 0 6px;font-size:14px;color:var(--pick)}
+.summary ul{margin:0;padding-left:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.stat{font-size:26px;font-weight:700}
+.stat small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid var(--line);padding:6px 9px;vertical-align:top;text-align:left}
+th{background:#f0f3f6;font-weight:600;position:sticky;top:46px}
+td code{font-size:12px;word-break:break-all}
+tr.keep td:first-child{border-left:5px solid var(--keep)}
+tr.drop td:first-child{border-left:5px solid var(--drop)}
+tr.talk td:first-child{border-left:5px solid var(--talk)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.tag.keep{background:var(--keep-bg);color:var(--keep)}
+.tag.drop{background:var(--drop-bg);color:var(--drop)}
+.tag.talk{background:var(--talk-bg);color:var(--talk)}
+.tag.pick{background:var(--pick);color:#fff}
+.tag.fact{background:#eaeef2;color:#424a53}
+.tag.guess{background:#fbefff;color:#8250df}
+.pick-col{background:var(--pick-bg)!important;outline:2px solid var(--pick);outline-offset:-2px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.mermaid{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;overflow:auto;text-align:center}
+.note{font-size:13px;color:var(--muted)}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout.warn{background:var(--talk-bg);border-color:#d4a72c}
+.callout.bad{background:var(--drop-bg);border-color:#ff8182}
+.callout.good{background:var(--keep-bg);border-color:#4ac26b}
+/* terminal mockups */
+.term{background:var(--term-bg);color:var(--term-ink);border-radius:10px;margin:14px 0;box-shadow:0 6px 24px rgba(0,0,0,.18);overflow:hidden}
+.term .bar{background:#22272e;padding:7px 12px;font:12px ui-monospace,Menlo,monospace;color:#8b949e;display:flex;gap:6px;align-items:center}
+.term .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.term pre{margin:0;padding:12px 14px;font:13px/1.18 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;white-space:pre}
+.term .k{background:#c9d1d9;color:#0d1117;padding:0;border-radius:2px;font-weight:700}
+.c-g{color:#3fb950}.c-y{color:#d29922}.c-r{color:#f85149}.c-b{color:#58a6ff}.c-m{color:#bc8cff}.c-d{color:#6e7681}.c-w{color:#f0f6fc;font-weight:700}.c-c{color:#39c5cf}
+.sel{background:#1f6feb55}
+.score td,.score th{text-align:center}
+.score td:first-child,.score th:first-child{text-align:left}
+.bar-cell{position:relative}
+.toc a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;text-decoration:none;color:var(--ink)}
+.toc a:hover{border-color:var(--pick)}
+.toc a b{color:var(--pick)}
+
+/* readable TUI mockups (background-separated panes) */
+.tui{background:#0f1115;color:#c9d1d9;border-radius:10px;overflow:hidden;margin:14px 0;width:max-content;box-shadow:0 6px 24px rgba(0,0,0,.18);
+  font:13px/1.38 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;max-width:100%;overflow-x:auto}
+.tui-cap{background:#22272e;padding:6px 12px;font-size:12px;color:#8b949e;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
+.tui-top,.tui-bot{background:#1b1f26;white-space:pre;padding:3px 0}
+.tui-body{display:flex;align-items:flex-start}
+.pane{white-space:pre;padding:8px 1ch;box-sizing:border-box;flex:none}
+.p-side{background:#151a21}.p-main{background:#0f1115}
+.p-card{background:#1b2129;border-radius:8px;margin:12px 2ch}
+.gap{flex:none}
+.ln{display:block}
+.ln.sel{background:#1f2d3d;box-shadow:inset 3px 0 0 #6cb6ff}
+.ln.hdr{color:#7d8590;font-weight:700}
+.ln.inp{background:#262c36;border-radius:4px;margin:3px 0;color:#8b949e}
+.t-g{color:#57ab5a}.t-y{color:#daaa3f}.t-r{color:#e5534b}.t-b{color:#6cb6ff}.t-m{color:#b083f0}.t-c{color:#39c5cf}
+.t-w{color:#f0f6fc;font-weight:700}.t-d{color:#8b949e}.t-f{color:#5c6672}
+.t-k{background:#373e47;color:#e6edf3;border-radius:3px}
+.t-u{text-decoration:underline 2px #6cb6ff;text-underline-offset:4px}
+.ba{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+details{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+</style>
+
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({startOnLoad:true, securityLevel:'loose', theme:'base',
+  flowchart:{htmlLabels:true, curve:'basis'}, sequence:{showSequenceNumbers:true, wrap:true},
+  themeVariables:{fontFamily:'-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif', fontSize:'14px',
+    primaryColor:'#ddf4ff', primaryBorderColor:'#0969da', primaryTextColor:'#1f2328', lineColor:'#59636e',
+    secondaryColor:'#fff8c5', tertiaryColor:'#f6f8fa', critBkgColor:'#ffd8d3', critBorderColor:'#cf222e', taskTextDarkColor:'#1f2328'}});
+</script>
+
+</head><body>
+<header class="top"><b>pepo 1단계 분석</b><a href="index.html">개요</a><a href="01-orca-analysis.html" class=on>1. orca 분석</a><a href="02-bots.html">2. 봇</a><a href="03-decisions.html">3. 기술 결정</a><a href="04-revised-plan.html">4. 수정 계획</a><a href="05-tui-design.html">5. TUI 디자인</a><a href="06-mvp-plan.html">6. 1차 기획</a><a href="07-orchestration.html">7. 오케스트레이션</a><a href="08-settings.html">8. 설정과 온보딩</a><a href="09-p4.html">9. P4</a><a href="10-p5.html">10. P5 에이전트</a><a href="11-p5-accounts.html">11. P5 계정과 데이터</a><a href="12-packaging.html">12. 설치와 배포</a><span style="margin-left:auto;font-size:12px;color:#8b949e">기준: stablyai/orca @ 19f0a42 (2026-12-09)</span></header>
+<main>
+<h1>01. orca 분석: 구조, 프로세스, 기능 목록</h1>
+<div class="callout warn" style="margin-top:0"><b>업데이트 (답변 반영):</b> 범위와 일부 결정이 <a href="04-revised-plan.html">04. 수정 계획</a>에서 바뀌었어요. 어긋나는 부분은 04가 우선이에요.</div>
+
+<div class="summary"><h4>요약</h4><ul>
+<li>stablyai/orca가 맞아요. MIT 라이선스(Copyright (c) 2026 Lovecast Inc.), 버전 1.4.214예요. 손으로 쓴 TypeScript가 <b>약 400만 줄</b>이에요(테스트 제외).</li>
+<li>도메인 로직(런타임, 봇, git, PTY 데몬)은 <b>Electron 없이 돌도록 이미 분리</b>돼 있어요. GUI 없이 도는 서버 <code>orcad</code>(<code>orca serve</code>)가 그 증거예요.</li>
+<li>하지만 분리된 코어만 해도 <b>약 140만 줄</b>이고, 193단 상속 체인으로 엮여 있어요. "포크해서 걷어내기"는 기술적으로는 되지만 혼자 유지하기는 사실상 불가능하다고 봐요.</li>
+<li>기능은 55개 정도예요. 이 중 남길 것은 작업 공간, 에이전트, 상태, 알림, diff, 봇과 그 의존 기능이에요. 봇을 살리려면 <b>오케스트레이션, 구조화 세션, 자동화</b>도 같이 남겨야 해요.</li>
+</ul></div>
+
+<div class="legend">
+<span class="tag fact">확인</span> 코드에서 직접 확인한 사실 (경로:줄 표기)
+<span class="tag guess">추측</span> 코드 구조를 보고 추론한 것
+</div>
+
+<h2>1. 저장소 확인</h2>
+<div class="callout warn"><b>먼저 알릴 것:</b> <code>tmp/orca</code>가 비어 있었어요. 그래서 공개 저장소 <code>https://github.com/stablyai/orca</code>를 그 경로에 shallow clone 했어요(커밋 <code>19f0a42</code>, 2026-12-09). 이후로는 읽기만 했고 아무 파일도 고치지 않았어요.</div>
+<table>
+<tr><th>확인 항목</th><th>결과</th><th>근거</th></tr>
+<tr><td>README</td><td>"Orca", "Bots inside your agent IDE.", stablyai/orca 링크</td><td><code>README.md:1-22</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>package 설정</td><td><code>"name": "orca"</code>, <code>"version": "1.4.214"</code>, main <code>./out/main/index.js</code>, bin <code>orca → ./out/cli/index.js</code></td><td><code>package.json</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>라이선스</td><td>MIT, <b>Copyright (c) 2026 Lovecast Inc.</b> package.json에는 license 필드가 없고 LICENSE 파일에만 있어요</td><td><code>LICENSE:1-3</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>cloud/ 라이선스</td><td>루트 MIT를 따름. 다만 운영 코드 일부는 비공개 저장소 <code>stablyai/orca-cloud</code>에 있어요</td><td><code>cloud/README.md:11,30</code> <span class="tag fact">확인</span></td></tr>
+</table>
+
+<h2>2. 기술 스택과 규모</h2>
+<div class="grid g4">
+<div class="card"><div class="stat">1.77M<small>src/main 손으로 쓴 줄 수</small></div></div>
+<div class="card"><div class="stat">1.52M<small>src/renderer (React UI)</small></div></div>
+<div class="card"><div class="stat">441k<small>src/shared</small></div></div>
+<div class="card"><div class="stat">76k<small>src/cli (orca 명령어)</small></div></div>
+<div class="card"><div class="stat">421k<small>mobile/ (Expo 앱)</small></div></div>
+<div class="card"><div class="stat">~1,232<small>런타임 RPC 메서드 수</small></div></div>
+<div class="card"><div class="stat">~1,070<small>Electron IPC invoke 채널</small></div></div>
+<div class="card"><div class="stat">≈450줄<small>파일당 최대 줄 수(린트 상한). 파일이 약 3만 개</small></div></div>
+</div>
+<p class="note">줄 수는 <code>*.test.*</code>, <code>*.spec.*</code>, <code>__tests__</code>, 픽스처를 뺀 값이에요. 생성 코드는 약 4천 줄뿐이라 부풀려진 숫자가 아니에요 <span class="tag fact">확인</span>. 최신 커밋의 PR 번호가 #62764이라 변경 속도가 매우 빠른 저장소로 보여요 <span class="tag guess">추측</span>.</p>
+
+<table>
+<tr><th>영역</th><th>사용 기술</th><th>근거</th></tr>
+<tr><td>앱 셸</td><td>Electron 45, electron-vite (main / preload / renderer 4개 엔트리)</td><td><code>electron.vite.config.ts:181-312</code></td></tr>
+<tr><td>UI</td><td>React, Zustand, Radix, Tailwind, Monaco, TipTap, xterm.js 6 (패치본)</td><td><code>package.json</code> devDependencies</td></tr>
+<tr><td>터미널</td><td>node-pty 1.1 (패치본) + Rust <code>orca-terminal-host</code>, <code>@xterm/headless</code></td><td><code>src/main/pty/rust-pty-host/pty-backend.ts:287</code></td></tr>
+<tr><td>에이전트 연결</td><td><code>@anthropic-ai/claude-agent-sdk</code>, Codex app-server(JSON-RPC), ACP 자체 구현</td><td><code>src/main/claude/claude-stream-json-connection.ts:109</code>, <code>src/main/acp/</code></td></tr>
+<tr><td>저장소</td><td><code>node:sqlite</code> (profile-state.db, orchestration.db, bot-items.sqlite 등), JSON 파일</td><td><code>src/main/persistence</code>, <code>src/main/bots/bot-items-store.ts:37</code></td></tr>
+<tr><td>CLI</td><td>Node 18용 타입 제거 빌드(bun 또는 tsrs), 앱 안에 동봉</td><td><code>config/scripts/cli-build/build-cli.mjs</code>, <code>resources/darwin/bin/orca</code></td></tr>
+<tr><td>헤드리스 서버</td><td><code>orcad</code>: Node 24 또는 Bun AOT, esbuild 번들</td><td><code>src/main/orcad/main.ts</code>, <code>config/scripts/orcad-distribution/</code></td></tr>
+<tr><td>클라우드</td><td>모바일 릴레이, 푸시 게이트웨이, 커넥터 wake (공개). 커넥터 본체는 비공개</td><td><code>cloud/README.md</code></td></tr>
+<tr><td>빌드 도구</td><td>pnpm 워크스페이스, oxlint, vitest, Playwright, ast-grep, 수십 개의 "ratchet" 검사</td><td><code>package.json</code> scripts</td></tr>
+</table>
+
+<h3>디렉터리 구조 (핵심만)</h3>
+<div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; tmp/orca</div><pre><span class="c-w">tmp/orca</span>
+├── src/
+│   ├── main/          <span class="c-d"># 1.77M줄. Electron main + 런타임 코어 (대부분 Electron 무관)</span>
+│   │   ├── runtime/       <span class="c-d"># 404k. OrcaRuntimeService, RPC 메서드 1,232개, 오케스트레이션</span>
+│   │   ├── native-chat/   <span class="c-d"># 164k. 구조화 에이전트 세션 (봇 엔진)</span>
+│   │   ├── bots/          <span class="c-d"># 64k. 봇 컨트롤러, 아이템, 그룹, 자동 실행</span>
+│   │   ├── daemon/        <span class="c-d"># 60k. 분리된 PTY 데몬 (앱 종료 후에도 생존)</span>
+│   │   ├── orcad/         <span class="c-d"># 18k. 헤드리스 서버 진입점</span>
+│   │   ├── agent-hooks/   <span class="c-d"># 25k. 에이전트 훅 설치와 수신 서버</span>
+│   │   ├── git/ workspaces/ automations/ connector-cloud/ telegram/ ...
+│   │   └── ipc/ browser/ window/ startup/ updater/   <span class="c-r"># Electron 의존 대부분이 여기</span>
+│   ├── renderer/      <span class="c-d"># 1.52M줄. React UI 전부</span>
+│   ├── shared/        <span class="c-d"># 441k. 타입, 스키마, 상태 계산 (Electron import 0개)</span>
+│   ├── cli/           <span class="c-d"># 76k. orca 명령어, 스펙 67개 / 명령 경로 약 457개</span>
+│   └── preload/ packages/ wsl-guest/
+├── native/            <span class="c-d"># Rust PTY 호스트, Swift 헬퍼, Windows 애드온</span>
+├── cloud/             <span class="c-d"># 모바일 릴레이, 푸시, 커넥터 계약(contract)</span>
+├── mobile/            <span class="c-d"># Expo / React Native 앱</span>
+├── skills/ skill-guides/  <span class="c-d"># 에이전트에게 주는 orca CLI 사용 설명서</span>
+└── docs/site/content/docs/bots/  <span class="c-d"># 봇 공식 문서 원본 (mdx)</span></pre></div>
+
+<h2>3. 프로세스 구조</h2>
+<p>기본 설정에서는 <b>Electron main이 런타임 코어 전체를 들고 있어요</b>. PTY만은 앱과 따로 사는 데몬이 들고 있어요. CLI, 모바일, 웹, 원격 데스크톱은 모두 <b>같은 RPC 디스패처</b>에 붙는 클라이언트예요 <span class="tag fact">확인</span>.</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph APP["데스크톱 앱 (Electron)"]
+    R["Renderer<br/>React, xterm.js, Monaco<br/>내장 브라우저 탭"]
+    P["Preload<br/>window.api"]
+    M["Main 프로세스<br/>창, 메뉴, IPC +<br/><b>OrcaRuntimeService 전체</b><br/>봇, 자동화, 오케스트레이션, git<br/>훅 HTTP 서버, RPC 서버"]
+    B["Backend utilityProcess<br/>기본: 사용량 스캔만"]
+    WT["Worker threads 약 30종<br/>sqlite, git 카탈로그"]
+  end
+  subgraph LIVE["앱을 닫아도 살아 있음"]
+    D["PTY 데몬 (plain Node)<br/>@xterm/headless 화면 사본<br/>스크롤백 디스크 저장"]
+    T["orca-terminal-host (Rust)<br/>실제 PTY 보유"]
+  end
+  AG["에이전트 CLI<br/>claude, codex, gemini ..."]
+  CLI["orca CLI"]
+  OD["orcad / orca serve<br/>헤드리스, 같은 런타임"]
+  MOB["모바일 앱"]
+  RL["Orca 릴레이<br/>(공개 코드)"]
+  CC["Orca Cloud 커넥터<br/>(비공개)<br/>Slack, GitHub, Linear, 웹훅"]
+  SSH["SSH 호스트<br/>원격 orcad 자동 설치"]
+
+  R -- "IPC 약 1,070채널<br/>+ runtime:call" --> P --> M
+  M -- "MessagePort" --> B
+  M --> WT
+  M -- "Unix 소켓<br/>NDJSON + 바이너리 프레임" --> D
+  D -- "pty-bridge-v1" --> T --> AG
+  AG -- "훅: curl POST 127.0.0.1" --> M
+  AG -- "orca 명령 실행" --> CLI
+  CLI -- "Unix 소켓 NDJSON<br/>+ authToken" --> M
+  CLI -. "같은 프로토콜" .-> OD
+  MOB -- "WebSocket :6768<br/>NaCl E2EE" --> M
+  MOB -.-> RL -.-> M
+  M -- "long-poll + wake 소켓<br/>(밖으로 나가는 연결)" --> CC
+  M -- "ssh2 포트포워딩<br/>또는 stdio 브리지" --> SSH
+</pre>
+<table>
+<tr><th>프로세스</th><th>런타임</th><th>하는 일</th><th>앱 종료 후</th><th>근거</th></tr>
+<tr><td>Electron main</td><td>Electron</td><td>창, IPC, 그리고 기본값으로 런타임 코어 전체</td><td>-</td><td><code>src/main/startup/runtime-startup/main-process-runtime-service.ts:68</code></td></tr>
+<tr><td>Renderer</td><td>Chromium</td><td>React UI. 레이아웃(탭/분할)과 사이드바 상태도 여기서 소유</td><td>종료</td><td><code>src/shared/workspace-layout/layout-owner-switch.ts</code></td></tr>
+<tr><td>PTY 데몬</td><td>plain Node, <code>detached: true</code></td><td>PTY 세션, 헤드리스 VT, 스냅샷, 스크롤백</td><td><b>생존</b></td><td><code>src/main/daemon/launch/daemon-launched-child-spawn.ts:122-142</code>, <code>src/main/core-desktop/desktop-core-shutdown.ts:238-244</code></td></tr>
+<tr><td>orca-terminal-host</td><td>Rust</td><td>PTY 파일 디스크립터 보유. JS 데몬을 업그레이드해도 PTY 유지</td><td>생존</td><td><code>native/orca-terminal-host/README.md</code></td></tr>
+<tr><td>orcad</td><td>Node 24 / Bun, Electron 없음</td><td>데스크톱과 같은 코어를 헤드리스로 실행</td><td>서버로 상주</td><td><code>src/main/orcad/host-runtime/orcad-entry.ts:13-31</code></td></tr>
+<tr><td>Backend utilityProcess</td><td>Electron utilityProcess</td><td>기본은 사용량 스캔. 설정을 바꾸면 런타임을 main에서 옮겨 옴(기본 꺼짐)</td><td>종료</td><td><code>src/shared/backend/desktop-core-owner-switch.ts:1-23</code></td></tr>
+</table>
+
+<h2>4. 도메인 로직과 UI는 얼마나 분리돼 있나</h2>
+<div class="grid g2">
+<div class="card">
+<h3 style="margin-top:0">좋은 소식: Electron과는 거의 완전히 분리</h3>
+<table>
+<tr><th>디렉터리</th><th>electron import 파일 / 전체</th></tr>
+<tr><td><code>src/main/runtime</code></td><td><b>0</b> / 2,905</td></tr>
+<tr><td><code>src/main/bots</code></td><td><b>0</b></td></tr>
+<tr><td><code>src/main/native-chat</code></td><td><b>0</b> / 1,144</td></tr>
+<tr><td><code>src/main/orcad</code></td><td><b>0</b> / 159</td></tr>
+<tr><td><code>src/shared</code></td><td><b>0</b> / 4,468</td></tr>
+<tr><td><code>src/cli</code></td><td><b>0</b> / 570</td></tr>
+<tr><td><code>src/main/daemon</code></td><td>1 / 452</td></tr>
+<tr><td><code>src/main</code> 전체</td><td>821 / 13,367 (ipc 296, browser 241, window 65 ...)</td></tr>
+</table>
+<p class="note">빌드 때 검사도 해요. <code>config/scripts/static-analysis/process-boundaries/check-runtime-electron-ratchet.mjs:1-21</code>는 런타임, RPC 서버, orcad, CLI에서 시작하는 import 그래프에 electron이 하나라도 있으면 빌드를 실패시켜요. 기준값은 0이에요 <span class="tag fact">확인</span>.</p>
+</div>
+<div class="card">
+<h3 style="margin-top:0">나쁜 소식: 코어 자체가 거대하고 촘촘히 엮여 있음</h3>
+<ul>
+<li><code>OrcaRuntimeService</code>는 <b>193단 클래스 상속 체인</b>(<code>OrcaRuntimeWith*</code> 믹스인)의 끝에 있고, 생성자 의존성이 약 68개예요. <code>src/main/runtime/orca-runtime.ts:201</code>, <code>runtime/construction/runtime-construction-dependencies.ts</code> <span class="tag fact">확인</span></li>
+<li>봇 코드는 Electron 대신 이 런타임에 묶여 있어요. <code>runtime.*</code>를 곳곳에서 불러요(예: <code>src/main/bots/bot-chat-session.ts:258-363</code>) <span class="tag fact">확인</span></li>
+<li>레이아웃과 사이드바 데이터는 출시 빌드에서 <b>renderer가 소유</b>해요(<code>ORCA_LAYOUT_OWNER_IS_MAIN</code> 꺼짐). TUI가 이걸 새로 맡아야 해요 <span class="tag fact">확인</span></li>
+<li>Electron 쪽을 빼도 남는 코어가 <code>src/main</code>만 약 140만 줄이에요. 여기에 shared 44만 줄이 더해져요.</li>
+</ul>
+</div>
+</div>
+<pre class="mermaid">
+flowchart LR
+  Q{"orca를 어떻게 쓸까?"} --> F1["포크해서 걷어내기<br/>(TS, UI만 TUI로)"]
+  Q --> F2["orcad를 그대로 쓰고<br/>TUI는 클라이언트만"]
+  Q --> F3["참고해서 새로 짜기"]
+  F1 --> F1a["가능은 함: 코어가 Electron 무관<br/>단점: 남는 코드 140만 줄+,<br/>상류 변경 속도를 혼자 못 따라감"]
+  F2 --> F2a["가장 빨리 동작<br/>단점: orca 설치 필요,<br/>내부 RPC는 공개 API가 아님,<br/>커넥터는 Orca Cloud 계정 필요"]
+  F3 --> F3a["코드량 통제 가능, 언어 자유<br/>단점: 봇 로직을 다시 구현<br/>(설계와 데이터 모양은 그대로 참고)"]
+  classDef pick fill:#ddf4ff,stroke:#0969da,stroke-width:3px
+  class F3,F3a pick
+</pre>
+<p><b>평가:</b> "UI와 분리돼 있나?"의 답은 <b>예</b>예요. 하지만 "작게 떼어 낼 수 있나?"의 답은 <b>아니오</b>예요. 결론은 <a href="03-decisions.html#fork">03 문서 6절</a>에서 다뤄요.</p>
+
+<h2 id="features">5. 기능 목록</h2>
+<div class="legend"><span class="tag keep">남김</span> pepo 핵심 <span class="tag drop">버림</span> GUI 전용이거나 터미널에서 의미 없음 <span class="tag talk">논의</span> 사용자가 정할 것</div>
+<p class="note">코드 양은 테스트를 뺀 대략적인 줄 수예요. 얽힘은 그 기능 경로를 import하는 바깥 파일 수(fan-in)를 기준으로 낮음, 중간, 높음으로 나눴어요. 경로 약어: M=<code>src/main</code>, S=<code>src/shared</code>, R=<code>src/renderer/src</code>, C=<code>src/cli</code>.</p>
+<table>
+<tr><th style="width:13%">기능</th><th style="width:17%">하는 일</th><th style="width:20%">주요 코드 위치</th><th>코드 양</th><th style="width:13%">외부 의존성</th><th>얽힘</th><th>분류</th><th style="width:18%">이유</th></tr>
+<tr class="keep"><td>작업 공간 (worktree 생성)</td><td>작업마다 git worktree 생성, orca.yaml setup 스크립트 실행</td><td>M/git/worktrees, M/runtime/workspaces, M/workspace-hooks, S/workspace-setup</td><td>~169k</td><td>git</td><td>높음 (모든 기능의 기준 ID)</td><td><span class="tag keep">남김</span></td><td>pepo의 뼈대. git 명령은 <code>worktree add/list/remove</code>뿐이라 다시 짜기 쉬움</td></tr>
+<tr class="keep"><td>작업 공간 정리</td><td>머지된 worktree 찾아 보관 또는 삭제</td><td>S/workspace-cleanup, M/archive</td><td>~26k</td><td>git, gh(머지 여부)</td><td>중간</td><td><span class="tag keep">남김</span></td><td>초안 그대로. 처음엔 "머지됨 + 에이전트 멈춤" 규칙만</td></tr>
+<tr class="keep"><td>병렬 에이전트 실행</td><td>약 35종 CLI 에이전트를 각자의 worktree와 PTY에서 실행</td><td>M/agent-launch, S/agent-launch (catalog/tui-agent-config.ts), M/daemon</td><td>~270k (+터미널 UI 113k)</td><td>에이전트 CLI, node-pty</td><td>높음</td><td><span class="tag keep">남김</span></td><td>핵심. 1차는 Claude Code, Codex만 지원해도 충분</td></tr>
+<tr class="keep"><td>에이전트 상태 표시</td><td>작업 중 / 입력 대기 / 끝남 표시</td><td>M/agent-hooks, S/agent-status, S/agent-hook-listener</td><td>~77k</td><td>각 에이전트의 hooks 기능</td><td>높음 (fan-in ~1,280)</td><td><span class="tag keep">남김</span></td><td>훅 방식은 언어와 상관없이 그대로 옮길 수 있음</td></tr>
+<tr class="keep"><td>알림</td><td>끝남 / 입력 필요 시 OS 알림, 배지</td><td>M/notifications, R/components/terminal-pane/agent-completion</td><td>~11k</td><td>Electron Notification</td><td>중간</td><td><span class="tag keep">남김</span></td><td>터미널에서는 OS 알림 명령, 터미널 벨, Slack DM으로 대체</td></tr>
+<tr class="keep"><td>diff 보기</td><td>변경 파일 목록, diff, stage/commit</td><td>M/git/source-control, R/components/right-sidebar/source-control, R/components/editor/diff</td><td>~83k + git 47k</td><td>git, Monaco, shiki</td><td>높음</td><td><span class="tag keep">남김</span></td><td>UI는 Monaco 기반이라 재사용 불가. TUI에서는 <code>git diff</code> + 자체 뷰어(또는 delta)</td></tr>
+<tr class="keep"><td><b>Orca Bots 코어</b></td><td>봇 기록, 홈 폴더(SOUL/MEMORY), 채팅, 아이템, 그룹</td><td>M/bots, S/bots, C/bots</td><td>~90k (+UI 113k)</td><td>에이전트 SDK</td><td>높음 (fan-in ~480)</td><td><span class="tag keep">남김</span></td><td>필수. 자세한 내용은 02 문서</td></tr>
+<tr class="keep"><td><b>오케스트레이션</b> (코디네이터 / 워커)</td><td>한 에이전트가 일을 쪼개 워커를 새 worktree에 띄우고 결과를 받음</td><td>M/runtime/orchestration, S/orchestration, C/orchestration</td><td>~137k</td><td>orca CLI</td><td>높음</td><td><span class="tag keep">남김</span></td><td><b>초안에 없지만 필수.</b> 봇이 코드 작업을 맡기는 통로가 바로 이것</td></tr>
+<tr class="keep"><td><b>구조화 세션</b> (native chat의 엔진)</td><td>PTY 없이 SDK / app-server / ACP로 에이전트와 대화</td><td>M/native-chat, M/claude/structured, M/codex/app-server, M/acp</td><td>~200k (+UI 148k)</td><td>claude-agent-sdk, Codex app-server, ACP</td><td>매우 높음</td><td><span class="tag keep">남김 (엔진만)</span></td><td><b>초안에 없지만 필수.</b> 봇 채팅은 PTY가 아니라 이 경로로 돌아감. 채팅 UI는 버림</td></tr>
+<tr class="keep"><td><b>자동화 / 예약 실행</b></td><td>rrule, cron, 이벤트, 웹훅으로 에이전트나 봇 실행</td><td>M/automations, S/automations, C/automations</td><td>~56k</td><td>connector cloud(웹훅), gh, Google</td><td>높음</td><td><span class="tag keep">남김</span></td><td>봇의 "매일 9시", "PR 열리면" 기능이 이 위에 있음</td></tr>
+<tr class="talk"><td>diff 줄 코멘트를 에이전트에 보내기</td><td>변경된 줄에 메모를 달아 에이전트에게 일괄 전송</td><td>R/components/diff-comments, S/file-review/diff-comments-format.ts</td><td>~6k</td><td>Monaco view zone</td><td>중간</td><td><span class="tag talk">논의</span></td><td>전송은 PTY에 붙여넣기(bracketed paste)라 쉬움. 어려운 건 TUI diff 뷰에서 줄 선택 UX. 추천: 2단계에 넣기</td></tr>
+<tr class="talk"><td>AI 커밋 메시지 / PR 초안</td><td>diff로 커밋 메시지와 PR 본문 생성</td><td>M/text-generation</td><td>~6k</td><td>에이전트 CLI 헤드리스 실행</td><td>중간</td><td><span class="tag talk">논의</span></td><td>에이전트에게 "커밋해"라고 시키면 대부분 해결됨. 추천: 나중에</td></tr>
+<tr class="talk"><td>GitHub PR · 이슈 · CI</td><td>PR 페이지, 체크 상태, 리뷰 코멘트를 에이전트에게 전달</td><td>M/github, R/components/github, pull-request-page</td><td>~115k</td><td>gh CLI, api.github.com</td><td>높음</td><td><span class="tag talk">논의</span></td><td>추천: worktree 목록에 PR 상태만 표시(gh). 봇은 어차피 gh를 직접 씀</td></tr>
+<tr class="talk"><td>Linear</td><td>이슈 조회 / 생성, 이슈에서 작업 공간 시작</td><td>M/linear, S/linear, C/linear</td><td>~37k</td><td>Linear GraphQL</td><td>중간</td><td><span class="tag talk">논의</span></td><td>봇 커넥터 결정(질문 3)과 묶어서 정해야 함</td></tr>
+<tr class="talk"><td>봇 커넥터: Slack / GitHub / Linear / 웹훅 / Discord</td><td>바깥 서비스에서 봇을 부르고 이벤트로 자동화 시작</td><td>M/connector-cloud, S/connectors, cloud/packages/connector-contract</td><td>~30k (+비공개 서버)</td><td><b>Orca Cloud (비공개)</b>, Orca 계정</td><td>높음 (봇 전용)</td><td><span class="tag talk">논의</span></td><td><b>그대로는 못 씀.</b> 이벤트를 받는 서버 코드가 공개 저장소에 없음. 직접 연결로 새로 짜야 함</td></tr>
+<tr class="talk"><td>Telegram 커넥터</td><td>Bot API long polling으로 봇과 대화</td><td>M/telegram</td><td>~3.3k</td><td>api.telegram.org</td><td>낮음</td><td><span class="tag talk">논의</span></td><td>클라우드 없이 동작하는 유일한 채팅 커넥터. 휴대폰 알림 대용으로 좋음</td></tr>
+<tr class="talk"><td>Google (Gmail, Calendar, Drive)</td><td>봇이 메일 / 일정 / 문서를 다루고 이벤트로 자동화 시작</td><td>M/google, C/google</td><td>~18k</td><td>사용자 소유 GCP OAuth 앱</td><td>중간</td><td><span class="tag talk">논의</span></td><td>로컬에서 바로 Google에 연결하는 구조라 옮기기는 쉬움. 추천: 나중에</td></tr>
+<tr class="talk"><td>SSH 원격 실행</td><td>SSH 호스트에 orcad를 설치하고 원격 worktree 실행</td><td>M/ssh, M/managed-server, S/remote-runtime</td><td>~42k + 150k</td><td>ssh2, 원격 Node</td><td>높음</td><td><span class="tag talk">논의</span></td><td>추천: 버림. TUI는 "서버에 ssh로 들어가서 pepo 실행"으로 같은 효과를 얻음</td></tr>
+<tr class="talk"><td>커밋 UI</td><td>stage, commit, push 버튼</td><td>R/components/right-sidebar/source-control</td><td>(diff와 공유)</td><td>git</td><td>중간</td><td><span class="tag talk">논의</span></td><td>추천: diff 뷰에 "commit / push" 단축키 정도만</td></tr>
+<tr class="talk"><td>플러그인 시스템</td><td>테마, 에디터, 패널, VM 레시피 확장</td><td>M/plugins, S/plugins</td><td>~82k</td><td>GitHub 카탈로그</td><td>중간~높음</td><td><span class="tag talk">논의</span></td><td>추천: 버림. 대부분 GUI 확장점이라 TUI에 의미 없음</td></tr>
+<tr class="talk"><td>비밀값 / 환경 변수 주입</td><td>프로젝트별 env, 키체인, 1Password, AWS Secrets</td><td>M/credentials, S/secure-storage</td><td>~4k</td><td>키체인, op, aws</td><td>중간</td><td><span class="tag talk">논의</span></td><td>봇 커넥터 토큰 저장에 키체인이 필요함. 추천: 키체인 저장만</td></tr>
+<tr class="talk"><td>절전 방지 (keep-awake)</td><td>에이전트나 자동화가 돌 때 잠자기 막기</td><td>M/power</td><td>~1.9k</td><td>caffeinate 등</td><td>낮음</td><td><span class="tag talk">논의</span></td><td>봇이 밤새 돌려면 유용. <code>caffeinate</code> 한 줄이라 거의 공짜</td></tr>
+<tr class="drop"><td>내장 브라우저</td><td>webview 탭, CDP 제어, 쿠키 가져오기</td><td>M/browser, R/components/browser-pane</td><td>~204k</td><td>Electron webview, playwright-core</td><td>중간~높음</td><td><span class="tag drop">버림</span></td><td>GUI 전용</td></tr>
+<tr class="drop"><td>디자인 모드</td><td>브라우저에서 요소를 집어 에이전트에 전달</td><td>M/browser/element-grab, R/components/browser-pane/annotate</td><td>~17k</td><td>내장 브라우저</td><td>낮음</td><td><span class="tag drop">버림</span></td><td>브라우저와 같이 사라짐</td></tr>
+<tr class="drop"><td>브라우저 비밀번호</td><td>내장 브라우저용 비밀번호 관리</td><td>M/browser-passwords</td><td>~5.6k</td><td>키체인</td><td>낮음</td><td><span class="tag drop">버림</span></td><td>브라우저와 같이 사라짐</td></tr>
+<tr class="drop"><td>내장 코드 에디터 · 파일 탐색기 · 빠른 열기</td><td>Monaco 편집, 파일 트리, Cmd+P, ripgrep 검색</td><td>R/components/editor, file-explorer, S/quick-open</td><td>~120k</td><td>monaco-editor, ripgrep</td><td>중간~높음</td><td><span class="tag drop">버림</span></td><td>터미널 사용자는 $EDITOR를 씀. "worktree에서 에디터 열기"만 제공</td></tr>
+<tr class="drop"><td>마크다운 · 노트북 · PDF 미리보기</td><td>리치 마크다운, Jupyter, PDF 뷰어</td><td>R/components/editor/rich-markdown, M/notebook</td><td>~40k</td><td>tiptap, pdfjs, jupyter</td><td>낮음~중간</td><td><span class="tag drop">버림</span></td><td>GUI 전용</td></tr>
+<tr class="drop"><td>분할 창 · 탭 레이아웃</td><td>무엇이든 나란히 배치</td><td>R/components/tab-bar, S/workspace-layout</td><td>~46k</td><td>@dnd-kit</td><td>높음 (UI 뼈대)</td><td><span class="tag drop">버림</span></td><td>TUI가 자기 레이아웃을 가짐</td></tr>
+<tr class="drop"><td>채팅 UI (native chat 화면)</td><td>에이전트 대화를 채팅 화면으로</td><td>R/components/native-chat</td><td>~148k</td><td>tiptap</td><td>높음</td><td><span class="tag drop">버림</span></td><td>엔진은 남기고 화면만 TUI로 새로 그림</td></tr>
+<tr class="drop"><td>모바일 앱 연동</td><td>QR 페어링, 푸시, 휴대폰에서 답하기</td><td>mobile/, M/runtime/mobile-cloud-relay, cloud/apps/relay</td><td>~421k + 31k + 55k</td><td>Orca 릴레이, APNs, FCM</td><td>중간</td><td><span class="tag drop">버림</span></td><td>대체: Slack / Telegram DM으로 "needs you" 알림과 답변</td></tr>
+<tr class="drop"><td>Remote Orca Server · 웹 클라이언트</td><td>다른 기기에 붙는 원격 런타임</td><td>M/managed-server, S/remote-runtime, R/web</td><td>~150k+</td><td>ws, tweetnacl</td><td>높음</td><td><span class="tag drop">버림</span></td><td>pepo 데몬 + ssh로 대체</td></tr>
+<tr class="drop"><td>작업 공간별 클라우드 VM</td><td>레시피로 worktree마다 VM 생성</td><td>M/ephemeral-vm, M/environment-providers</td><td>~7k</td><td>사용자 클라우드 CLI</td><td>중간</td><td><span class="tag drop">버림</span></td><td>원격 런타임 위에 있음. 나중에 다시 볼 수는 있음</td></tr>
+<tr class="drop"><td>WSL</td><td>Windows WSL 배포판을 호스트로 사용</td><td>M/wsl, src/wsl-guest</td><td>~63k</td><td>wsl.exe</td><td>높음</td><td><span class="tag drop">버림</span></td><td>pepo는 macOS / Linux 터미널 전용으로 시작 (질문 6)</td></tr>
+<tr class="drop"><td>계정 핫스왑</td><td>Claude / Codex 로그인 여러 개 전환</td><td>M/claude-accounts, M/codex-accounts</td><td>~51k</td><td>각 공급자 OAuth</td><td>높음</td><td><span class="tag drop">버림</span></td><td>초안 그대로</td></tr>
+<tr class="drop"><td>Orca 계정 · 팀 정책 · MDM</td><td>Orca Cloud 로그인, 팀 권한</td><td>M/orca-profiles, M/remote-policies</td><td>~14k</td><td>orca.dev</td><td>높음</td><td><span class="tag drop">버림</span></td><td>Orca Cloud를 안 쓰면 의미 없음</td></tr>
+<tr class="drop"><td>봇 팀 공유 · 공유 링크</td><td>다른 Orca 계정과 봇 공유</td><td>M/bots/team-share, sharing, shared-with-me</td><td>~11k</td><td>Orca Cloud</td><td>중간</td><td><span class="tag drop">버림</span></td><td>"Orca Bots 전체"에서 빼야 할 부분. 클라우드 계정 전제</td></tr>
+<tr class="drop"><td>사용량 · 한도 표시</td><td>공급자별 사용량, 한도 미터</td><td>M/rate-limits, M/usage</td><td>~59k</td><td>공급자 사용량 API</td><td>중간~높음</td><td><span class="tag drop">버림</span></td><td>있으면 좋지만 핵심 아님</td></tr>
+<tr class="drop"><td>에이전트 세션 기록 (AI Vault) · 검색</td><td>여러 에이전트의 과거 대화를 모아 보고 이어 가기</td><td>M/ai-vault, M/ai-vault-search</td><td>~68k</td><td>각 에이전트 기록 형식</td><td>중간</td><td><span class="tag drop">버림</span></td><td>에이전트 자체의 <code>--resume</code>으로 충분</td></tr>
+<tr class="drop"><td>MCP 서버 · 스킬 관리</td><td>에이전트 설정 파일에 MCP와 스킬 동기화</td><td>M/mcp-servers, M/skills</td><td>~66k</td><td>@modelcontextprotocol/sdk</td><td>중간</td><td><span class="tag drop">버림</span></td><td>봇 전용 도구 설정은 봇 폴더 안에서 처리</td></tr>
+<tr class="drop"><td>GitLab / Bitbucket / Azure / Gitea</td><td>다른 호스팅의 PR / MR 상태</td><td>M/gitlab, M/bitbucket, M/azure-devops, M/gitea</td><td>~17k</td><td>glab, REST</td><td>낮음~중간</td><td><span class="tag drop">버림</span></td><td>GitHub만으로 시작</td></tr>
+<tr class="drop"><td>Jira</td><td>이슈 보드, 검색, 생성</td><td>M/jira, C/jira</td><td>~22k</td><td>Atlassian REST</td><td>중간</td><td><span class="tag drop">버림</span></td><td>필요하면 Linear 다음 순서</td></tr>
+<tr class="drop"><td>컴퓨터 사용 · 에뮬레이터</td><td>네이티브 앱 조작, iOS/Android 화면 스트리밍</td><td>M/computer, M/emulator</td><td>~24k + 네이티브</td><td>Swift, adb, simctl</td><td>낮음</td><td><span class="tag drop">버림</span></td><td>GUI 전용</td></tr>
+<tr class="drop"><td>음성 입력</td><td>받아쓰기</td><td>M/speech</td><td>~12k</td><td>Whisper, OpenAI</td><td>낮음</td><td><span class="tag drop">버림</span></td><td>핵심 아님</td></tr>
+<tr class="drop"><td>아티팩트 공유</td><td>에이전트 산출물 게시</td><td>M/artifacts</td><td>~10k</td><td>share.onorca.dev</td><td>중간</td><td><span class="tag drop">버림</span></td><td>Orca Cloud 전제</td></tr>
+<tr class="drop"><td>포트 감지 · 열기</td><td>개발 서버 포트를 찾아 브라우저로 열기</td><td>M/ports</td><td>~11k</td><td>netstat</td><td>중간</td><td><span class="tag drop">버림</span></td><td>내장 브라우저 중심 기능</td></tr>
+<tr class="drop"><td>파일 드래그 앤 드롭 · 첨부</td><td>파일과 이미지를 입력창에 끌어 놓기</td><td>R/components/editor/file-drop, M/ipc/agent-attachments</td><td>~10k</td><td>-</td><td>중간</td><td><span class="tag drop">버림</span></td><td>초안 그대로. 경로를 붙여 넣으면 됨</td></tr>
+<tr class="drop"><td>테마 · i18n · 단축키 편집기 · 명령 팔레트</td><td>외관, 11개 언어, 단축키 설정</td><td>S/theme, S/i18n, S/keybindings, R/components/cmd-j</td><td>~25k (+locale JSON)</td><td>i18next</td><td>넓게 퍼짐</td><td><span class="tag drop">버림</span></td><td>TUI 프레임워크 기능으로 새로 만듦</td></tr>
+<tr class="drop"><td>트레이 · 독 · 메뉴바</td><td>메뉴바 상태, 독 배지</td><td>M/tray, M/dock, native/menu-bar-macos</td><td>~2k</td><td>Swift</td><td>낮음</td><td><span class="tag drop">버림</span></td><td>GUI 전용</td></tr>
+<tr class="drop"><td>텔레메트리 · 크래시 리포트 · 자동 업데이트</td><td>PostHog, Crashpad, electron-updater</td><td>M/telemetry, M/crash-reporting, M/updater</td><td>~34k</td><td>PostHog, GitHub releases</td><td>높음 (텔레메트리)</td><td><span class="tag drop">버림</span></td><td>배포 도구(brew 등)가 업데이트를 맡음</td></tr>
+<tr class="drop"><td>에이전트 동면 · CLI 업데이트 · 아바타 생성</td><td>잠든 PTY 정지, 에이전트 CLI 업데이트, 봇 아바타 이미지</td><td>R/lib/agent-session/hibernation, M/agent-cli-update, M/avatar-generation</td><td>~6k</td><td>-</td><td>낮음</td><td><span class="tag drop">버림</span></td><td>부가 기능</td></tr>
+<tr class="drop"><td>펫 · 별점 요청 · 기능 안내 투어</td><td>장식과 온보딩</td><td>S/pets, M/star-nag, S/feature-education</td><td>~38k</td><td>-</td><td>낮음</td><td><span class="tag drop">버림</span></td><td>장식</td></tr>
+</table>
+
+<h3>초안에 대한 반박 정리</h3>
+<div class="grid g2">
+<div class="callout bad"><b>1. "Orca Bots 전체"는 그대로 가져올 수 없어요.</b><br>Slack, GitHub, Linear, 웹훅, Discord 연결은 모두 Orca Cloud(비공개 서버)를 거쳐요. 공개 저장소에는 메시지 형식만 있어요(<code>cloud/packages/connector-contract/src</code>). 공식 문서도 "Slack, GitHub, Linear and webhooks connect through Orca Cloud"라고 해요(<code>docs/site/content/docs/bots/connectors.mdx</code>). 팀 공유 기능도 Orca 계정이 전제예요.</div>
+<div class="callout warn"><b>2. 봇을 살리려면 세 가지를 같이 남겨야 해요.</b><br>(1) 오케스트레이션: 봇은 코드 작업을 직접 하지 않고 워커에게 맡겨요(<code>skill-guides/orchestration.md</code>). (2) 구조화 세션: 봇 채팅은 PTY가 아니라 Claude Agent SDK 같은 구조화된 통로로 돌아요(<code>src/main/bots/bot-chat-session.ts:258</code>). (3) 자동화: 봇 예약과 이벤트가 이 위에 있어요.</div>
+<div class="callout good"><b>3. diff 줄 코멘트는 생각보다 싸요.</b><br>보내는 쪽은 "파일, 줄, 코멘트" 텍스트를 PTY에 붙여 넣는 게 전부예요(<code>src/shared/file-review/diff-comments-format.ts:6-40</code>, <code>terminal-send-method.ts:224</code>). diff 뷰를 어차피 만든다면 2단계에 넣기를 추천해요.</div>
+<div class="callout good"><b>4. SSH 원격 실행은 TUI에서 거의 공짜로 대체돼요.</b><br>서버에 ssh로 접속해 <code>pepo</code>를 실행하면 그 서버에서 데몬이 돌아요. orca가 원격 설치와 터널에 쓴 약 15만 줄이 필요 없어요.</div>
+</div>
+
+<h2 id="map">6. 기능 지도</h2>
+<p>기능을 덩어리로 묶고 색으로 분류했어요. <b>빨간 점선</b>은 버리는 기능을 떼어 낼 때 같이 끊어지는 의존성이에요. 화살표 방향은 "A가 B에 의존한다"예요.</p>
+<pre class="mermaid">
+flowchart TB
+  subgraph CORE["작업 공간과 에이전트"]
+    WS["worktree 생성 / 정리"]:::keep
+    AG["병렬 에이전트 + PTY 데몬"]:::keep
+    ST["상태 감지 (훅)"]:::keep
+    NT["알림"]:::keep
+    ORC["오케스트레이션<br/>코디네이터 / 워커"]:::keep
+    SS["구조화 세션 엔진<br/>SDK / app-server / ACP"]:::keep
+  end
+  subgraph BOT["봇"]
+    BC["봇 코어<br/>기록, 홈 폴더, 채팅, 아이템, 그룹"]:::keep
+    AU["자동화 / 예약"]:::keep
+    CON["커넥터: Slack, GitHub,<br/>Linear, 웹훅"]:::talk
+    TG["Telegram"]:::talk
+    GG["Google"]:::talk
+    SHARE["팀 공유 / 공유 링크"]:::drop
+  end
+  subgraph REV["리뷰와 git"]
+    DF["diff 보기"]:::keep
+    DC["diff 줄 코멘트 전송"]:::talk
+    CM["커밋 UI / AI 커밋 메시지"]:::talk
+    GH["GitHub PR / 이슈"]:::talk
+    LN["Linear 이슈"]:::talk
+  end
+  subgraph GUI["GUI 전용"]
+    BR["내장 브라우저"]:::drop
+    DM["디자인 모드"]:::drop
+    ED["코드 에디터 (Monaco)"]:::drop
+    CHATUI["채팅 화면"]:::drop
+    LAY["분할 창 레이아웃"]:::drop
+    PL["플러그인"]:::drop
+  end
+  subgraph REMOTE["원격과 클라우드"]
+    CLOUD["Orca Cloud<br/>(비공개 커넥터 서버)"]:::drop
+    MOB["모바일 앱 + 릴레이"]:::drop
+    RRT["원격 런타임 / SSH / VM"]:::drop
+    ACC["Orca 계정 / 팀 정책"]:::drop
+  end
+
+  AG --> WS
+  ST --> AG
+  NT --> ST
+  ORC --> WS
+  ORC --> AG
+  ORC --> SS
+  BC --> SS
+  BC --> ORC
+  BC --> AU
+  AU --> AG
+  TG --> BC
+  GG --> BC
+  CON --> BC
+  DC --> AG
+  DF --> WS
+  CM --> DF
+  GH --> WS
+  DM --> BR
+  CHATUI --> SS
+  MOB --> RRT
+  CON -.->|"끊김: 재구현 필요"| CLOUD
+  SHARE -.->|"끊김"| ACC
+  DC -.->|"끊김: Monaco view zone"| ED
+  DF -.->|"끊김: Monaco diff 뷰"| ED
+  DM -.->|"끊김: 메시지 전송"| SS
+  NT -.->|"끊김: 모바일 푸시"| MOB
+  PL -.->|"끊김"| LAY
+  AU -.->|"끊김: 웹훅 수신"| CLOUD
+  BC -.->|"끊김: 원격 그룹 멤버"| RRT
+
+  classDef keep fill:#dafbe1,stroke:#1a7f37,stroke-width:2px,color:#0f3d1f
+  classDef drop fill:#ffebe9,stroke:#cf222e,stroke-width:1px,color:#5c0f14
+  classDef talk fill:#fff8c5,stroke:#9a6700,stroke-width:2px,color:#4d3800
+  linkStyle 20,21,22,23,24,25,26,27,28 stroke:#cf222e,stroke-width:2px,stroke-dasharray:5 4
+</pre>
+<div class="grid g3">
+<div class="card"><b>끊어지면 다시 만들어야 하는 것</b><ul><li>커넥터 → Orca Cloud: Slack Socket Mode, GitHub / Linear 폴링으로 직접 연결</li><li>자동화 → 웹훅 수신: 웹훅은 공개 URL이 필요해서 1차에서 빼거나 터널 사용</li><li>diff → Monaco: TUI용 diff 뷰어</li></ul></div>
+<div class="card"><b>끊어져도 괜찮은 것</b><ul><li>알림 → 모바일 푸시: Slack / Telegram DM으로 대체</li><li>봇 → 원격 그룹 멤버: 같은 컴퓨터의 봇끼리만 그룹</li><li>팀 공유: 처음엔 "나만 쓰는 봇"으로</li></ul></div>
+<div class="card"><b>깔끔하게 떨어지는 것</b><ul><li>브라우저, 디자인 모드, 에디터, 플러그인, 레이아웃은 남기는 기능 쪽에서 들어오는 화살표가 없어요.</li><li>즉, 버려도 핵심 기능이 깨지지 않아요.</li></ul></div>
+</div>
+
+</main></body></html>

@@ -1,0 +1,50 @@
+ pepo  acme-web › flaky-cart                                                                                                                                                       ● 2 need you   17:43
+                                  1 fake · flaky-cart                                                                                                               Home   Source Control   Checks
+ BOTS                         2 * Fake Agent (pepo test double)                                                                                                     Ports   Explorer
+ ? scout                    1 ? > find why the cart test is flaky
+ ○ nova                     now ! Allow Bash(echo fake test run)? [y/n]                                                                                            2 need you · 1 in progress
+
+ GROUPS                       1                                                                                                                                    NEEDS YOU                          2
+ # release-room          2 bots                                                                                                                                    ? #2 Which branch should the ho… now
+                                                                                                                                                                   ! Fake Agent needs permission for B…
+ PROJECTS                     1
+ acme-web                    3                                                                                                                                     IN PROGRESS                        1
+▌ ○ main                                                                                                                                                           ● #1 Fix checkout total rounding now
+▌   /private/var/folders/xf/6f…
+ ! flaky-cart               1 ?                                                                                                                                    WAITING                            0
+   1 terminal
+   ! fake · needs permissi… now                                                                                                                                    SUGGESTIONS                        0
+ ✓ fix-rounding             now                                                                                                                                    Suggestions arrive later.
+   checkout totals off by a ce…
+   ✓ fake · done            now
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ^K  search    ^N  new workspace    Enter  open    ^L  panel    ?  help                                                                                                         ! 2 need you  ○ daemon

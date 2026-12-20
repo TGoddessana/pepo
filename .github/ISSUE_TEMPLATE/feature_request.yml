@@ -1,0 +1,25 @@
+name: Feature request
+description: Something pepo should do
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        pepo follows [stablyai/orca](https://github.com/stablyai/orca) where a terminal allows it.
+        ROADMAP.md lists what is planned and what is left out on purpose (built-in browser, Monaco
+        editor, mobile app, cloud features, telemetry).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help
+  - type: input
+    id: orca
+    attributes:
+      label: Does orca do this
+      description: A link or the name of the orca feature, if you know it.

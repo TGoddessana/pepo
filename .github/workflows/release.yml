@@ -1,0 +1,125 @@
+name: Release
+
+# Push a tag vX.Y.Z (see docs/RELEASING.md):
+#   1. build   wheel and sdist from the tag, checked against the source tree, smoke-tested
+#   2. github  a GitHub Release with the wheel, the sdist, SHA256SUMS, install.sh and the
+#              Homebrew formula for this version
+#   3. pypi    upload with PyPI trusted publishing. This job does nothing until the repository
+#              variable PYPI_PUBLISH is set to "true" (Settings > Secrets and variables > Actions >
+#              Variables), which you do after the PyPI project and its trusted publisher exist.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+# Actions are pinned to a commit (the release version is in the comment): a tag can be moved,
+# and these jobs build what people install. Dependabot (.github/dependabot.yml) proposes the
+# updates. Values from expressions reach scripts through `env:`, never pasted into them.
+jobs:
+  build:
+    name: build and check
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          python-version: "3.13"
+      - name: The tag must be the version in pyproject.toml
+        id: version
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match pyproject.toml version $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: The changelog must have a section for this version
+        run: python3 scripts/changelog_section.py "$VERSION" > release-notes.md
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+      - name: Point the README's pictures and links at this tag (PyPI shows it outside the repository)
+        run: |
+          python3 scripts/pypi_readme.py "$GITHUB_REF_NAME"
+          python3 scripts/pypi_readme.py "$GITHUB_REF_NAME" --check
+      - run: uv build --out-dir dist
+      - run: python3 scripts/check_wheel.py dist
+      - name: Install the wheel and run the smoke test
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tmux
+          uv tool install dist/pepo-*.whl
+          sh scripts/smoke.sh "$(uv tool dir --bin)/pepo"
+        env:
+          TERM: xterm-256color
+      - name: Homebrew formula and checksums for this version
+        run: |
+          mkdir release
+          python3 scripts/update_formula.py dist/pepo-*.tar.gz -o release/pepo.rb
+          ruby -c release/pepo.rb
+          cp scripts/install.sh release/install.sh
+          (cd dist && sha256sum pepo-*) > release/SHA256SUMS
+          cat release/SHA256SUMS
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: release-extras
+          path: |
+            release/
+            release-notes.md
+          if-no-files-found: error
+
+  github:
+    name: GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: dist
+          path: dist
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: release-extras
+          path: extras
+      - name: Create the release with its files
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "pepo $VERSION" \
+            --notes-file extras/release-notes.md \
+            --verify-tag \
+            dist/* extras/release/SHA256SUMS extras/release/pepo.rb extras/release/install.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+
+  pypi:
+    name: PyPI (trusted publishing)
+    needs: build
+    # Off until configured: without the repository variable this job is skipped.
+    if: vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pepo/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write # the OIDC token PyPI trusts; no API token is stored anywhere
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist

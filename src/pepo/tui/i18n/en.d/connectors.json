@@ -1,0 +1,11 @@
+{
+  "connectors.panel.loading": "loading...",
+  "connectors.panel.empty": "No connectors yet. A connector lets people reach a bot from Slack, Telegram, GitHub or Linear.",
+  "connectors.panel.hint": "Change or remove one: pepo connectors",
+  "connectors.state.connected": "connected",
+  "connectors.state.connecting": "connecting",
+  "connectors.state.needs_token": "needs a token",
+  "connectors.state.error": "error",
+  "connectors.state.off": "off",
+  "connectors.panel.add": "Connect a service"
+}

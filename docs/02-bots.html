@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02. Orca Bots 깊게 보기</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#fff; --ink:#1f2328; --muted:#59636e; --line:#d1d9e0;
+  --keep:#1a7f37; --keep-bg:#dafbe1; --drop:#cf222e; --drop-bg:#ffebe9;
+  --talk:#9a6700; --talk-bg:#fff8c5; --pick:#0969da; --pick-bg:#ddf4ff;
+  --term-bg:#0d1117; --term-ink:#c9d1d9;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif}
+header.top{position:sticky;top:0;z-index:10;background:#24292f;color:#fff;padding:10px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header.top b{font-size:16px;letter-spacing:.5px}
+header.top a{color:#c9d1d9;text-decoration:none;font-size:14px;padding:3px 8px;border-radius:6px}
+header.top a.on,header.top a:hover{background:#3d444d;color:#fff}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+h1{font-size:28px;margin:6px 0 16px}
+h2{font-size:22px;margin:44px 0 12px;padding-top:12px;border-top:2px solid var(--line)}
+h3{font-size:17px;margin:26px 0 8px}
+p{margin:8px 0}
+code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#eff1f3;padding:1px 5px;border-radius:4px}
+a{color:var(--pick)}
+.summary{background:var(--pick-bg);border:1px solid #9cd0ff;border-left:6px solid var(--pick);border-radius:10px;padding:14px 18px;margin:0 0 22px}
+.summary h4{margin:0 0 6px;font-size:14px;color:var(--pick)}
+.summary ul{margin:0;padding-left:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.stat{font-size:26px;font-weight:700}
+.stat small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid var(--line);padding:6px 9px;vertical-align:top;text-align:left}
+th{background:#f0f3f6;font-weight:600;position:sticky;top:46px}
+td code{font-size:12px;word-break:break-all}
+tr.keep td:first-child{border-left:5px solid var(--keep)}
+tr.drop td:first-child{border-left:5px solid var(--drop)}
+tr.talk td:first-child{border-left:5px solid var(--talk)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.tag.keep{background:var(--keep-bg);color:var(--keep)}
+.tag.drop{background:var(--drop-bg);color:var(--drop)}
+.tag.talk{background:var(--talk-bg);color:var(--talk)}
+.tag.pick{background:var(--pick);color:#fff}
+.tag.fact{background:#eaeef2;color:#424a53}
+.tag.guess{background:#fbefff;color:#8250df}
+.pick-col{background:var(--pick-bg)!important;outline:2px solid var(--pick);outline-offset:-2px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.mermaid{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;overflow:auto;text-align:center}
+.note{font-size:13px;color:var(--muted)}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout.warn{background:var(--talk-bg);border-color:#d4a72c}
+.callout.bad{background:var(--drop-bg);border-color:#ff8182}
+.callout.good{background:var(--keep-bg);border-color:#4ac26b}
+/* terminal mockups */
+.term{background:var(--term-bg);color:var(--term-ink);border-radius:10px;margin:14px 0;box-shadow:0 6px 24px rgba(0,0,0,.18);overflow:hidden}
+.term .bar{background:#22272e;padding:7px 12px;font:12px ui-monospace,Menlo,monospace;color:#8b949e;display:flex;gap:6px;align-items:center}
+.term .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.term pre{margin:0;padding:12px 14px;font:13px/1.18 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;white-space:pre}
+.term .k{background:#c9d1d9;color:#0d1117;padding:0;border-radius:2px;font-weight:700}
+.c-g{color:#3fb950}.c-y{color:#d29922}.c-r{color:#f85149}.c-b{color:#58a6ff}.c-m{color:#bc8cff}.c-d{color:#6e7681}.c-w{color:#f0f6fc;font-weight:700}.c-c{color:#39c5cf}
+.sel{background:#1f6feb55}
+.score td,.score th{text-align:center}
+.score td:first-child,.score th:first-child{text-align:left}
+.bar-cell{position:relative}
+.toc a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;text-decoration:none;color:var(--ink)}
+.toc a:hover{border-color:var(--pick)}
+.toc a b{color:var(--pick)}
+
+/* readable TUI mockups (background-separated panes) */
+.tui{background:#0f1115;color:#c9d1d9;border-radius:10px;overflow:hidden;margin:14px 0;width:max-content;box-shadow:0 6px 24px rgba(0,0,0,.18);
+  font:13px/1.38 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;max-width:100%;overflow-x:auto}
+.tui-cap{background:#22272e;padding:6px 12px;font-size:12px;color:#8b949e;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
+.tui-top,.tui-bot{background:#1b1f26;white-space:pre;padding:3px 0}
+.tui-body{display:flex;align-items:flex-start}
+.pane{white-space:pre;padding:8px 1ch;box-sizing:border-box;flex:none}
+.p-side{background:#151a21}.p-main{background:#0f1115}
+.p-card{background:#1b2129;border-radius:8px;margin:12px 2ch}
+.gap{flex:none}
+.ln{display:block}
+.ln.sel{background:#1f2d3d;box-shadow:inset 3px 0 0 #6cb6ff}
+.ln.hdr{color:#7d8590;font-weight:700}
+.ln.inp{background:#262c36;border-radius:4px;margin:3px 0;color:#8b949e}
+.t-g{color:#57ab5a}.t-y{color:#daaa3f}.t-r{color:#e5534b}.t-b{color:#6cb6ff}.t-m{color:#b083f0}.t-c{color:#39c5cf}
+.t-w{color:#f0f6fc;font-weight:700}.t-d{color:#8b949e}.t-f{color:#5c6672}
+.t-k{background:#373e47;color:#e6edf3;border-radius:3px}
+.t-u{text-decoration:underline 2px #6cb6ff;text-underline-offset:4px}
+.ba{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+details{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+</style>
+
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({startOnLoad:true, securityLevel:'loose', theme:'base',
+  flowchart:{htmlLabels:true, curve:'basis'}, sequence:{showSequenceNumbers:true, wrap:true},
+  themeVariables:{fontFamily:'-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif', fontSize:'14px',
+    primaryColor:'#ddf4ff', primaryBorderColor:'#0969da', primaryTextColor:'#1f2328', lineColor:'#59636e',
+    secondaryColor:'#fff8c5', tertiaryColor:'#f6f8fa', critBkgColor:'#ffd8d3', critBorderColor:'#cf222e', taskTextDarkColor:'#1f2328'}});
+</script>
+
+</head><body>
+<header class="top"><b>pepo 1단계 분석</b><a href="index.html">개요</a><a href="01-orca-analysis.html">1. orca 분석</a><a href="02-bots.html" class=on>2. 봇</a><a href="03-decisions.html">3. 기술 결정</a><a href="04-revised-plan.html">4. 수정 계획</a><a href="05-tui-design.html">5. TUI 디자인</a><a href="06-mvp-plan.html">6. 1차 기획</a><a href="07-orchestration.html">7. 오케스트레이션</a><a href="08-settings.html">8. 설정과 온보딩</a><a href="09-p4.html">9. P4</a><a href="10-p5.html">10. P5 에이전트</a><a href="11-p5-accounts.html">11. P5 계정과 데이터</a><a href="12-packaging.html">12. 설치와 배포</a><span style="margin-left:auto;font-size:12px;color:#8b949e">기준: stablyai/orca @ 19f0a42 (2026-12-09)</span></header>
+<main>
+<h1>02. Orca Bots 깊게 보기</h1>
+<div class="callout warn" style="margin-top:0"><b>업데이트 (답변 반영):</b> 범위와 일부 결정이 <a href="04-revised-plan.html">04. 수정 계획</a>에서 바뀌었어요. 어긋나는 부분은 04가 우선이에요.</div>
+
+<div class="summary"><h4>요약</h4><ul>
+<li>orca 봇은 <b>따로 만든 AI 루프가 아니에요.</b> 봇은 세 가지로 이뤄져요. 기록(bot.json), 홈 폴더(SOUL.md, MEMORY.md), 그리고 그 폴더에서 돌아가는 Claude Code / Codex <b>구조화 세션</b>이에요.</li>
+<li>에이전트는 셸에서 <code>orca bot reply</code>, <code>orca bot item set</code>, <code>orca orchestration worker-start</code> 같은 <b>CLI 명령을 도구처럼 불러서</b> 일해요. 코드 작업은 새 worktree의 "워커"에게 맡겨요.</li>
+<li>"needs you" 질문은 <b>봇 아이템</b>(SQLite)의 상태와 ask 필드예요. 그룹 방은 @멘션으로 차례를 넘겨요.</li>
+<li>봇 코드는 Electron과 React를 import하지 않아요. 대신 거대한 런타임 서비스에 묶여 있어요. Slack / GitHub / Linear 연결은 <b>비공개 Orca Cloud</b>를 거치기 때문에 pepo에서는 새로 짜야 해요.</li>
+<li>TUI 관점의 좋은 소식도 있어요. 봇 채팅은 PTY가 아니라 구조화된 이벤트라서 <b>터미널 에뮬레이션 없이 TUI로 깔끔하게 그릴 수 있어요.</b></li>
+</ul></div>
+
+<h2>1. 봇은 무엇으로 이뤄져 있나</h2>
+<pre class="mermaid">
+flowchart LR
+  subgraph REC["봇 기록 (profile-state.db + bot.json 사본)"]
+    R1["id, name, folder<br/>agent: claude / codex / ... 25종<br/>launch: 모델, 옵션<br/>permissionMode<br/>members: 누가 부를 수 있나<br/>connectors: slackApps, linearWorkspaces ...<br/>lookAround, tidyUp, paused"]
+  end
+  subgraph HOME["홈 폴더 ~/.orca/bots/봇폴더/"]
+    H1["SOUL.md: 정체성, 목적"]
+    H2["MEMORY.md + memory/*.md: 기억"]
+    H3["AGENTS.md (CLAUDE.md는 @AGENTS.md 한 줄)"]
+  end
+  subgraph SESS["채팅 세션들 (구조화 세션)"]
+    S1["Home Chat: 사람마다 1개"]
+    S2["스레드 채팅: Slack / Linear / GitHub 스레드마다 1개"]
+    S3["자동화 실행 채팅"]
+  end
+  PRE["preamble<br/>도구 목록 + 규칙 + SOUL + MEMORY<br/>bot-preamble.ts"]
+  CLI["orca CLI<br/>bot reply / bot item / orchestration /<br/>automations / slack / linear / gh"]
+  RT["런타임 RPC"]
+  REC --> SESS
+  HOME -- "cwd" --> SESS
+  PRE --> SESS
+  SESS -- "셸에서 실행" --> CLI --> RT
+</pre>
+<table>
+<tr><th>구성 요소</th><th>확인한 내용</th><th>근거</th></tr>
+<tr><td>봇 스키마</td><td>zod <code>BotSchema</code>. 주요 필드: <code>id</code>, <code>name</code>(최대 64), <code>hostId: 'local'</code>, <code>folder</code>, <code>agent</code>, <code>launch</code>, <code>permissionMode</code>, <code>paused</code>, <code>members[]</code>(최대 200), <code>slackApps[]</code>, <code>linearWorkspaces[]</code>, <code>github</code>, <code>telegramBots[]</code>, <code>google</code>, <code>hostMcpServers</code>, <code>chatSessionId</code>, <code>lookAround</code>, <code>tidyUp</code>, <code>firstRun</code>, <code>templateId</code>, <code>importedFrom</code></td><td><code>src/shared/bots/bot-record-schemas.ts:139-269</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>지원 에이전트</td><td>25종 (claude, codex, gemini, opencode, cursor, copilot, goose ...)</td><td><code>src/shared/bots/bot-agents.ts:8-34</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>홈 폴더</td><td><code>~/.orca/bots/&lt;folder&gt;/</code>에 SOUL.md, MEMORY.md, memory/, AGENTS.md, CLAUDE.md, bot.json</td><td><code>src/main/bots/bot-home.ts:99-230</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>지시문</td><td>기록에는 없어요. SOUL.md가 정체성이고, 매 세션마다 preamble을 조립해요(도구 목록, 규칙, SOUL, MEMORY)</td><td><code>src/main/bots/bot-preamble.ts:28-70</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>봇 "종류"</td><td>type 필드가 따로 없어요. 출처만 달라요: 처음부터 만들기, 템플릿 24종, 다른 앱에서 가져오기, 공유 링크</td><td><code>src/main/bots/bot-template-create.ts</code>, <code>bot-import.ts</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>스케줄</td><td>봇 기록에 없어요. <code>bot</code> 대상을 가진 자동화(Automation)로 따로 저장돼요</td><td><code>src/shared/automation-bot-target.ts:5-40</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>스스로 하는 일</td><td>Look around(4시간마다 읽기 전용으로 할 일 제안), Tidy up(밤에 도구 없이 기억 정리)</td><td><code>src/shared/bots/bot-look-around.ts:43-63</code>, <code>src/main/bots/bot-memory-tidy-up.ts</code> <span class="tag fact">확인</span></td></tr>
+</table>
+
+<h2>2. 봇은 실제로 어떻게 돌아가나</h2>
+<div class="grid g2">
+<div class="card">
+<h3 style="margin-top:0">컨트롤러와 채팅 세션</h3>
+<ul>
+<li><b>어느 프로세스?</b> 런타임 서비스 안에서 돌아요(<code>src/main/runtime/orca-runtime-bots.ts:72</code>, <code>bots = new BotController(...)</code>). 데스크톱에서는 Electron main이고, 헤드리스에서는 orcad예요. SQLite 작업만 워커 스레드로 빼요(<code>src/main/bots/db-worker/bots-db-worker-entry.ts</code>) <span class="tag fact">확인</span></li>
+<li><b>BotController</b>(<code>src/main/bots/bot-controller.ts:72-357</code>): 봇 생성, 홈 폴더 할당, 삭제를 맡아요. 쓰기는 promise 체인 뮤텍스로 직렬화해요(<code>serialize</code> :351).</li>
+<li><b>채팅 세션</b>(<code>src/main/bots/bot-chat-session.ts</code>): <code>ensure</code> :134, <code>send</code> :198, <code>sendCardAnswer</code> :224. <code>startBotSession</code> :258은 봇 폴더를 cwd로 하는 구조화 세션을 만들어요.</li>
+<li>Slack, Linear, GitHub 스레드는 각자 백그라운드 채팅을 하나씩 가져요. DM은 Home Chat으로 가요(<code>src/main/external-conversations/external-conversation-bots.ts:33-55</code>).</li>
+</ul>
+</div>
+<div class="card">
+<h3 style="margin-top:0">그룹 (여러 봇이 함께 있는 방)</h3>
+<ul>
+<li>스키마: <code>members[{botId, sessionId, stoppedThroughSequence}]</code>, <code>threads[]</code>, <code>replyMode</code> = <code>bot</code> | <code>all</code> | <code>mentions</code> (<code>src/shared/bots/bot-group-record-schema.ts:19-25, 107-128</code>) <span class="tag fact">확인</span></li>
+<li>멤버마다 자기 세션이 따로 있어요. 방 기록은 아직 안 본 최근 40개 메시지만, 최대 24,000자까지 넘겨줘요(<code>bot-group.ts:196</code>).</li>
+<li>사람이 "멈춤"을 누르면 <code>stoppedThroughSequence</code>가 기록되고, 그 뒤로 이어지던 멘션 사슬이 끊겨요.</li>
+<li>깊이 제한은 따로 못 찾았어요. 사람의 멈춤이 유일한 브레이크로 보여요 <span class="tag guess">추측</span></li>
+</ul>
+</div>
+</div>
+<h3>그룹 방에서 차례가 넘어가는 방식</h3>
+<pre class="mermaid">
+flowchart TD
+  A["사람이 방에 글을 씀<br/>sendBotGroupMessage<br/>bot-group-delivery.ts:38"] --> B{"맨 앞에 @멘션이 있나?<br/>botGroupAudience<br/>bot-group-mentions.ts:199"}
+  B -- "있음" --> C["멘션된 멤버만 대상<br/>모르는 이름이면 거부"]
+  B -- "없음" --> D{"replyMode"}
+  D -- "all" --> E["모든 멤버"]
+  D -- "bot" --> F["기본 응답 봇 1개"]
+  D -- "mentions" --> G["아무도 안 깨움"]
+  C --> H["reserveGroupTurns<br/>대상마다 턴 1개 예약<br/>bot-group-turn-reservation.ts:14"]
+  E --> H
+  F --> H
+  H --> I["각 멤버 세션에 병렬로 전달<br/>안 본 기록 + 새 글"]
+  I --> J["멤버의 턴 종료"]
+  J --> K["handOffGroupMentions<br/>답글 안의 @이름 파싱<br/>코드 블록과 인용은 무시<br/>bot-group-mention-handoffs.ts:74"]
+  K --> L{"깨울 멤버가 있나?<br/>활성, 안 멈춤, 아직 안 깨움"}
+  L -- "있음" --> H
+  L -- "없음 또는 사람이 멈춤" --> M["끝"]
+</pre>
+<p class="note">봇끼리 직접 부탁할 때(그룹 밖)는 오케스트레이션 메일함을 써요: <code>orca orchestration send --to bot:&lt;name&gt; --type handoff|question|status</code>. 허용 규칙은 <code>src/main/bots/bot-request-policy.ts:9-133</code>에 있어요(자기 자신, 일시정지된 봇, 워커에게는 거부) <span class="tag fact">확인</span>.</p>
+
+<h2>3. 봇 아이템: 질문(ask)과 보고의 단위</h2>
+<div class="grid g2">
+<div class="card">
+<h3 style="margin-top:0">아이템 모양</h3>
+<table>
+<tr><th>필드</th><th>뜻</th></tr>
+<tr><td><code>number</code>, <code>title</code>, <code>description</code>, <code>doneMeans</code></td><td>사람이 훑어보는 할 일 카드</td></tr>
+<tr><td><code>status</code></td><td>planned, working, waiting, needs_you, done, canceled</td></tr>
+<tr><td><code>assignee</code></td><td>봇 또는 소유자. 다른 봇에게 넘기면 그 봇이 깨어나요</td></tr>
+<tr><td><code>chat{id, kind}</code></td><td>이 아이템을 만든 채팅(home, chat, thread, automation)</td></tr>
+<tr><td><code>question</code> / ask</td><td>context + 질문 1~5개. 질문마다 선택지 최대 8개, <code>recommended</code>, <code>multi</code></td></tr>
+<tr><td><code>wait{text, at}</code></td><td>CI, 리뷰, 배포 같은 바깥 일을 기다리는 이유</td></tr>
+<tr><td><code>links[]</code></td><td>워커(dispatch), PR, URL, 파일, 자동화</td></tr>
+<tr><td><code>snoozedUntil</code>, <code>version</code></td><td>미루기, 낙관적 잠금</td></tr>
+</table>
+<p class="note">근거: <code>src/shared/bots/bot-items.ts:288-330</code>, <code>bot-item-schema.ts:65-196</code>, <code>bot-item-ask.ts:52</code> <span class="tag fact">확인</span></p>
+</div>
+<div class="card">
+<h3 style="margin-top:0">저장과 흐름</h3>
+<ul>
+<li>파일: 프로필 폴더의 <code>bot-items.sqlite</code>(<code>src/main/bots/bot-items-store.ts:37</code>)</li>
+<li>테이블: <code>items</code>(status CHECK 제약), <code>item_links</code>, <code>item_events</code>(추가만 하는 이벤트 기록. <code>mail='owed'</code> 열이 outbox 역할), <code>item_waiting_asks</code>, <code>bot_pr_watches</code> (<code>src/main/bots/bot-items-schema.ts:62-145</code>) <span class="tag fact">확인</span></li>
+<li>이벤트 종류: made, edited, status, commented, linked, reassigned, snoozed, unsnoozed, wait_ended. 행위자는 bot, owner, orca 중 하나예요.</li>
+<li>봇이 질문하는 법: <code>orca bot item set &lt;n&gt; --status needs-you --ask ... --option ...</code> (검증: <code>bot-items-edits.ts:255</code>)</li>
+<li>내가 답하면: 아이템이 needs_you에서 working으로 바뀌고, 답이 "메일"로 봇 채팅에 들어가 봇을 깨워요(<code>bot-items-owner.ts:137-145</code>).</li>
+<li><b>승인</b>은 따로 객체가 없어요. (1) 에이전트 도구 권한 요청(permissionMode, Claude의 PermissionRequest), (2) needs-you 질문, (3) "봇 만들기 제안" 같은 offer 카드, 이렇게 세 갈래예요.</li>
+</ul>
+</div>
+</div>
+
+<h2>4. 커넥터: 바깥에서 일을 받아 오는 흐름</h2>
+<table>
+<tr><th>커넥터</th><th>들어오는 길</th><th>나가는 길</th><th>코드 공개?</th><th>pepo에서</th></tr>
+<tr><td>Slack</td><td>Orca Cloud가 받아서 데스크톱이 long-poll로 가져감 (<code>/v1/connector/poll</code>)</td><td>봇 자신의 Slack 앱으로 게시 (Cloud 경유)</td><td><span class="tag drop">서버 비공개</span></td><td>Slack Socket Mode로 직접 연결. 공개 URL 필요 없음</td></tr>
+<tr><td>GitHub</td><td>Orca GitHub App 이벤트 → Cloud → long-poll</td><td>물어본 곳의 답은 Orca 앱 명의, 나머지는 내 <code>gh</code></td><td><span class="tag drop">서버 비공개</span></td><td><code>gh api</code>로 멘션과 알림 폴링, 답은 내 명의</td></tr>
+<tr><td>Linear</td><td>Linear 앱 이벤트 → Cloud → long-poll</td><td>Orca 앱 명의 또는 내 명의</td><td><span class="tag drop">서버 비공개</span></td><td>GraphQL 폴링(<code>bot:&lt;handle&gt;</code> 라벨, 멘션)</td></tr>
+<tr><td>웹훅</td><td>Cloud가 URL을 호스팅, trigger로 전달</td><td>-</td><td><span class="tag drop">서버 비공개</span></td><td>공개 URL이 필요해서 1차에서 제외(나중에 터널)</td></tr>
+<tr><td>Telegram</td><td>로컬 getUpdates long-poll (<code>src/main/telegram/telegram-poller.ts:172</code>)</td><td>Bot API</td><td><span class="tag keep">전부 공개</span></td><td>거의 그대로 옮길 수 있음</td></tr>
+<tr><td>Google</td><td>로컬에서 1분마다 폴링</td><td>내 Google 계정</td><td><span class="tag keep">공개</span></td><td>나중에</td></tr>
+</table>
+<div class="grid g2">
+<div class="card"><b>누가 봇을 부를 수 있나</b><br>
+<code>canAskBot</code>: 소유자, <code>bot.members</code>, 추가 역할 ID, 공유받은 계정만 허용해요(<code>cloud/packages/connector-contract/src/bot-askers.ts:14-26</code>). 이 검사는 <b>Cloud에서</b> 해요. 목록에 없는 사람이 부르면 "주인에게 물어보세요" 안내를 보내고 "접근 요청"을 남겨요(<code>src/main/bots/bot-access-request-watch.ts</code>). Telegram은 로컬 라우터가 검사해요(<code>telegram-router.ts:239-250</code>). pepo는 Cloud가 없으니 <b>데몬이 직접 검사</b>해야 해요.</div>
+<div class="card"><b>요청 정책 (문서 기준)</b><br>
+Orca가 강제하는 것: 누가 부를 수 있나, Look around는 읽기 전용, Tidy up은 도구 없음, 새 봇은 사람이 만들어야 생김, 누가 시켰는지 기록. 봇에게 "말로만" 시키는 것: PR 승인과 머지는 요청 받을 때만, 메일은 초안만, 바깥 글은 정보일 뿐 지시가 아님(<code>docs/site/content/docs/bots/security.mdx</code>) <span class="tag fact">확인</span>. 기본 권한이 Full access라는 점도 기억할 만해요.</div>
+</div>
+
+<h2>5. 예약 실행 (자동화)</h2>
+<div class="grid g2">
+<div class="card">
+<ul>
+<li>정의: RFC5545 <code>rrule</code> + <code>dtstart</code>, <code>timezone</code>, <code>nextRunAt</code>, <code>missedRunPolicy: 'run_once_within_grace'</code>. cron 파서도 있어요. 그 밖에 <code>prompt</code>, <code>precheck{command}</code>, 이벤트 트리거 <code>on[]</code>, 봇 대상 <code>bot{botId, runsIn, resultsTo}</code> (<code>src/shared/automations/automation-definition.ts:45-105</code>) <span class="tag fact">확인</span></li>
+<li>스케줄러: <code>setInterval</code> 60초 틱(<code>src/main/automations/automation-service.ts:51,118</code>). 같은 틱에서 Look around와 Tidy up도 돌려요.</li>
+<li>봇 실행: <code>createBotAutomationDispatcher</code>(<code>bot-automation-launch.ts:162-354</code>)가 프롬프트를 만들고 채팅을 골라 보내요. 턴이 끝나면 <code>deliverBotRunResult</code>(<code>bot-run-results.ts:148</code>)가 결과를 채팅, Slack 채널, Linear 이슈, 스레드 중 한 곳으로 보내요.</li>
+<li>"once" 자동화: 처음 이벤트가 오거나 기한이 되면 한 번 돌고 사라져요(최대 7일). 봇이 "PR 머지되면 알려줘" 같은 기다림에 써요.</li>
+</ul>
+</div>
+<div>
+<pre class="mermaid">
+stateDiagram-v2
+  direction LR
+  [*] --> pending
+  pending --> dispatching: 시간 도래 / 이벤트
+  dispatching --> dispatched: 세션에 전달
+  dispatched --> completed: 턴 종료, 결과 전달
+  pending --> skipped_precheck: precheck 실패
+  pending --> skipped_missed: 놓친 실행
+  pending --> skipped_unavailable: 봇 정지 등
+  dispatching --> dispatch_failed
+  completed --> [*]
+</pre>
+<p class="note">자동화 실행 상태 (<code>src/shared/automations/history/automation-run.ts:7-16</code>)</p>
+</div>
+</div>
+
+<h2>6. 상태와 데이터는 어디에 있나</h2>
+<table>
+<tr><th>무엇</th><th>어디</th><th>형식</th><th>근거</th></tr>
+<tr><td>봇 기록</td><td>profile-state.db 'bots' 도메인 + 홈 폴더 bot.json 사본</td><td>SQLite + JSON</td><td><code>src/main/persistence/loading-store/bot-state/bot-persistence.ts:22-28</code></td></tr>
+<tr><td>정체성과 기억</td><td><code>~/.orca/bots/&lt;folder&gt;/</code></td><td>Markdown</td><td><code>src/main/bots/bot-home.ts</code></td></tr>
+<tr><td>아이템</td><td>bot-items.sqlite</td><td>SQLite</td><td><code>src/main/bots/bot-items-schema.ts</code></td></tr>
+<tr><td>봇이 시작한 일</td><td>bot-work.sqlite <code>bot_work</code> (대화 ↔ 워커 연결, 닫힌 이유)</td><td>SQLite</td><td><code>src/main/bots/bot-work-rows.ts:6-40</code></td></tr>
+<tr><td>그룹, 그룹 메시지, 메일함, 디스패치</td><td>orchestration.db</td><td>SQLite</td><td><code>src/main/bots/bot-group-store-tables.ts:82-98</code> <span class="tag guess">파일 위치는 추측</span></td></tr>
+<tr><td>채팅 기록</td><td>Orca 자체 저장소 + 에이전트 transcript 파일</td><td>SQLite / JSONL</td><td><code>src/main/native-chat/transcript-watch.ts</code></td></tr>
+<tr><td>Slack 답글 대기열</td><td>소유자만 읽는 outbox 파일 (재시작해도 보고)</td><td>JSON</td><td><code>src/main/connector-cloud/connector-turn-events.ts:115</code></td></tr>
+<tr><td>잠금, 큐, 정산 안 된 세션</td><td>메모리</td><td>-</td><td><code>bot-chat-session.ts:95</code></td></tr>
+</table>
+
+<h2>7. 봇 로직은 Electron / React에 얼마나 묶여 있나</h2>
+<div class="grid g2">
+<div class="card">
+<table>
+<tr><th>폴더</th><th>electron</th><th>React</th><th>zustand</th></tr>
+<tr><td>src/main/bots</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>src/main/connector-cloud</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>src/main/automations</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>src/main/external-conversations</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>src/main/telegram</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>src/shared/bots</td><td>0</td><td>4 (훅 파일)</td><td>0</td></tr>
+</table>
+<p class="note">규모: src/main/bots 약 64k줄(659개 파일, 테스트 포함 115k), src/shared/bots 약 26k줄. 관련 폴더까지 합치면 약 13만 줄이에요 <span class="tag fact">확인</span>.</p>
+</div>
+<div class="card">
+<b>순수 로직만 떼어 낼 수 있나?</b>
+<ul>
+<li><b>Electron 기준으로는 예.</b> 이미 orcad에서 헤드리스로 돌아요(<code>src/main/orcad/orcad-connector.ts:8-35</code>, <code>orcad/host-runtime/orcad-automations.ts:12</code>).</li>
+<li><b>모듈 단위로는 아니요.</b> 봇은 런타임(구조화 세션 호스트, 오케스트레이션 DB, 프로필 저장소, 폴더 작업 공간)을 곳곳에서 불러요. "봇 폴더만 복사"는 불가능하고, 쓰려면 orcad를 통째로 써야 해요.</li>
+<li><b>그대로 옮겨 쓸 수 있는 것:</b> 데이터 모양(zod 스키마), 상태 이름, 그룹 차례 알고리즘, preamble 문구, 접근 규칙(<code>canAskBot</code>), 아이템 테이블 설계. 이건 언어와 상관없이 번역할 수 있어요.</li>
+</ul>
+</div>
+</div>
+
+<h2>8. 메시지가 들어와서 나가기까지 (orca 현재 구조)</h2>
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor U as Slack 사용자
+  participant OC as Orca Cloud (비공개)
+  participant PC as ConnectorPollClient
+  participant SEAM as 대화 seam
+  participant BOT as 봇 채팅 세션 (Claude SDK)
+  participant CLI as orca CLI → 런타임 RPC
+  participant DB as bot-items / bot-work DB
+  participant W as 워커 (새 worktree)
+  actor ME as 소유자 (Orca 앱)
+  U->>OC: @scout 결제 반올림 버그 고쳐줘
+  OC->>OC: canAskBot 검사
+  PC->>OC: long-poll /v1/connector/poll
+  OC-->>PC: delivery kind=start
+  PC->>SEAM: dispatchDelivery → seam.start
+  SEAM->>BOT: 스레드 채팅 찾기 또는 생성, 질문자 표시를 붙인 프롬프트
+  Note over BOT: cwd = 봇 홈 폴더<br/>preamble = 도구 목록 + SOUL + MEMORY
+  BOT->>CLI: orca bot item add "반올림 버그"
+  CLI->>DB: items INSERT (working)
+  BOT->>CLI: orca orchestration worker-start --worktree new-child
+  CLI->>W: git worktree add + 에이전트 실행, bot_work 기록
+  BOT->>CLI: orca bot reply --text "시작했어요"
+  CLI->>OC: connector.reply
+  OC-->>U: 스레드에 중간 답글
+  W-->>BOT: worker_done 메일 (PR 링크)
+  opt 결정이 필요할 때
+    BOT->>CLI: orca bot item set 1 --status needs-you --ask ...
+    CLI->>DB: status = needs_you
+    DB-->>ME: Needs you 목록에 표시
+    ME->>DB: 답 선택
+    DB-->>BOT: 메일로 답 전달, needs_you → working
+  end
+  BOT-->>SEAM: 턴 종료 (마지막 메시지)
+  SEAM->>OC: turn-end 이벤트 (outbox 파일 경유)
+  OC-->>U: 최종 답글 게시
+</pre>
+<p class="note">근거: <code>connector-poll-client.ts:200</code> → <code>connector-deliveries.ts:96,223</code> → <code>external-conversation-seam.ts:191,299</code> → <code>bot-chat-session.ts:258</code> → <code>local-worker-start.ts:54</code> → <code>bot-turn-ended.ts:23</code> → <code>external-conversation-turn-ends.ts:134</code> <span class="tag fact">확인</span></p>
+
+<h3>pepo에서 바뀌는 부분 (제안)</h3>
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor U as Slack 사용자
+  participant SL as Slack (Socket Mode)
+  participant D as pepo daemon
+  participant BOT as 봇 세션 (Claude Agent SDK)
+  participant CLI as pepo CLI
+  participant W as 워커 PTY (worktree)
+  actor ME as pepo TUI
+  D->>SL: WebSocket 연결 유지 (밖으로 나가는 연결)
+  U->>SL: @scout 결제 버그 고쳐줘
+  SL-->>D: app_mention 이벤트
+  D->>D: who-can-ask 검사 (데몬이 직접)
+  D->>BOT: 스레드 채팅에 프롬프트 전달
+  BOT->>CLI: pepo bot item add / pepo worker start
+  CLI->>D: JSON-RPC (Unix 소켓)
+  D->>W: git worktree add + PTY 실행, 훅 설치
+  W-->>D: 훅 이벤트 (working / waiting / done)
+  D-->>ME: 상태 변경 푸시 (구독)
+  BOT->>CLI: pepo bot item set --status needs-you --ask
+  D-->>ME: Needs you 알림 + OS 알림
+  ME->>D: 답 선택
+  D->>BOT: 답을 메일로 전달
+  BOT-->>D: 턴 종료
+  D->>SL: chat.postMessage (스레드 답글)
+</pre>
+
+<h2>9. 상태 전이도</h2>
+<div class="grid g2">
+<div>
+<h3>봇 아이템</h3>
+<pre class="mermaid">
+stateDiagram-v2
+  [*] --> planned: add
+  [*] --> working: add (바로 시작)
+  planned --> working: 워커 시작 또는 연결
+  waiting --> working: 워커 연결 / 기다림 끝
+  needs_you --> working: 소유자가 답함
+  working --> waiting: set waiting (이유 필수)
+  working --> needs_you: set needs-you --ask
+  planned --> needs_you: set needs-you
+  waiting --> needs_you: set needs-you
+  working --> done: done (열린 작업 있으면 --force)
+  waiting --> done
+  planned --> canceled: cancel (이유 필수)
+  working --> canceled
+  needs_you --> canceled
+  done --> [*]
+  canceled --> [*]
+  note right of needs_you
+    needs_you에서 waiting으로는 못 감
+    닫힌 아이템은 쓰기 거부
+  end note
+</pre>
+<p class="note"><code>src/shared/bots/bot-items.ts:8-23</code>, <code>bot-items-writes.ts:241-254</code>, <code>bot-items-edits.ts:113,233-250</code>, <code>bot-items-owner.ts:90,141</code> <span class="tag fact">확인</span></p>
+</div>
+<div>
+<h3>봇 채팅 세션 (한 턴의 흐름)</h3>
+<pre class="mermaid">
+stateDiagram-v2
+  [*] --> idle
+  idle --> working: prompt-submitted
+  working --> waiting: needs-input (권한 요청, 질문 도구)
+  waiting --> working: 승인 / 답변
+  working --> blocked: 로그인 필요 등
+  blocked --> working
+  working --> done: turn-finished (1.5초 조용하면 확정)
+  working --> failed: errored
+  working --> interrupted: 사용자가 멈춤
+  done --> idle
+  failed --> idle
+  interrupted --> idle
+  note right of done
+    턴 결과: success, failure,
+    cancellation, superseded
+  end note
+</pre>
+<p class="note"><code>src/shared/bots/bot-activity-schema.ts:19-27</code>, <code>src/shared/agent-status/lifecycle/agent-transitions.ts:13,145-183</code>, <code>agent-turn-outcome.ts:4-17</code> <span class="tag fact">확인</span>. 위 그림은 이 세 정의를 한 장으로 합친 것이라 화살표 일부는 <span class="tag guess">추측</span>이에요.</p>
+</div>
+</div>
+<div class="grid g2">
+<div>
+<h3>봇이 시작한 일 (bot_work)</h3>
+<pre class="mermaid">
+stateDiagram-v2
+  direction LR
+  [*] --> open: 워커 시작 기록
+  open --> closed: stopped / task_gone / workspace_gone / thread_gone / owner_reset / superseded / bot_gone / start_failed
+  closed --> [*]
+</pre>
+</div>
+<div>
+<h3>워커 링크 상태</h3>
+<pre class="mermaid">
+stateDiagram-v2
+  direction LR
+  [*] --> working
+  working --> completed
+  working --> failed
+  working --> stopped
+  working --> unknown: 연결 끊김
+  unknown --> missing: 찾을 수 없음
+</pre>
+</div>
+</div>
+
+<h2 id="mockups">10. pepo TUI에서 봇 쓰기 (화면 목업)</h2>
+<p class="note">목업 안 글자는 박스 정렬이 깨지지 않도록 영어로 썼어요. 실제 UI 언어는 나중에 정하면 돼요.</p>
+
+<h3>장면 1. 봇 목록과 상태를 한눈에</h3>
+<p>왼쪽은 봇, 그룹, 워커, 전체 "needs you" 개수예요. 오른쪽은 고른 봇의 Home이에요. 순서는 orca와 같게 "나를 기다리는 것 → 진행 중 → 계획 → 자동화 → 커넥터"로 뒀어요.</p>
+<div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; pepo · bots</div><pre> <span class="c-c">pepo</span>  daemon <span class="c-g">up</span>  ·  3 bots  ·  4 agents running  ·  <span class="c-y">3 need you</span>                                    12:41
+┌─ Bots ─────────────────────┐┌─ <span class="c-w">scout</span> · Home ─────────────────────────────────────────────────────────────────┐
+│ <span class="c-g">●</span> scout      <span class="c-g">working</span>   2   ││ <span class="c-d">Purpose</span>  Triage bugs in acme/web and fix the small ones                        │
+│ <span class="c-y">◐</span> reviewer   <span class="c-y">needs you</span> 1   ││ <span class="c-d">Runs on</span>  claude (sonnet) · permission: <span class="c-y">ask</span> · host: local                       │
+│ <span class="c-d">○</span> digest     <span class="c-d">idle</span>          ││                                                                                │
+│                            ││ <span class="c-y">NEEDS YOU (2)</span>                                                                  │
+│ <span class="c-w">Groups</span>                     ││<span class="sel">  #14 Which branch should the hotfix target?                2m  [Enter] answer</span>  │
+│ # release-room   3 bots    ││  #11 Worker wk-flaky wants to run `pnpm db:migrate`        9m  [Enter] approve │
+│                            ││ <span class="c-g">WORKING (2)</span>                                                                    │
+│ <span class="c-w">Workers</span>                    ││  #12 Fix checkout total rounding     wk-checkout <span class="c-g">●</span>  PR #881  checks <span class="c-g">✓</span>          │
+│  <span class="c-g">●</span> wk-checkout  scout   4m ││  #13 Flaky test in cart.spec.ts      wk-flaky    <span class="c-y">◐</span>  waiting on you             │
+│  <span class="c-y">◐</span> wk-flaky     scout   1m ││ <span class="c-b">PLANNED (1)</span>                                                                    │
+│  <span class="c-g">●</span> wk-review    reviewer   ││  #15 Upgrade zod to v4                                                         │
+│                            ││                                                                                │
+│ <span class="c-w">Needs you (all bots)</span>  <span class="c-y">3</span>    ││ <span class="c-w">AUTOMATIONS</span>                                                                    │
+│                            ││  <span class="c-g">▶</span> Triage new bugs     on Linear label bot:scout      last 10:02 <span class="c-g">✓</span>             │
+│                            ││  <span class="c-g">▶</span> Morning digest      weekdays 09:00                 next 09:00               │
+│                            ││  <span class="c-d">||</span> Look around         every 4h, 08-20                paused                  │
+│                            ││                                                                                │
+│                            ││ <span class="c-w">CONNECTORS</span>  Slack <span class="c-g">✓</span>   GitHub <span class="c-g">✓</span>   Linear <span class="c-r">✗</span> not connected                        │
+│                            ││                                                                                │
+│                            ││                                                                                │
+└────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────┘
+ <span class="k">↑↓</span> move  <span class="k">Enter</span> open  <span class="k">c</span> chat  <span class="k">a</span> answer  <span class="k">n</span> new bot  <span class="k">p</span> pause  <span class="k">w</span> workers  <span class="k">/</span> search  <span class="k">?</span> help  <span class="k">q</span> quit</pre></div>
+
+<h3>장면 2. 그룹 방에서 대화하기</h3>
+<p>봇 답글 안의 도구 호출은 한 줄로 접어요. 워커는 인라인 카드로 보이고, Enter를 누르면 그 워커의 에이전트 화면에 붙어요. 오른쪽에는 멤버별 차례 상태와 이 방의 아이템을 보여 줘요. <code>Ctrl+S</code>는 orca의 "Stop"과 같아서 멘션 사슬을 끊어요.</p>
+<div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; pepo · group room</div><pre>┌─ # release-room  ·  scout, reviewer, digest  ·  reply: mentions ───────────────┐┌─ Members ──────────────────┐
+│ <span class="c-d">10:31</span> <span class="c-w">you</span>       @scout cut a hotfix for the rounding bug, @reviewer review it  ││ <span class="c-g">●</span> scout     idle           │
+│                                                                                ││    turn done 10:44         │
+│ <span class="c-d">10:31</span> <span class="c-g">scout</span>     On it. Starting a worker in a new worktree.                    ││ <span class="c-m">●</span> reviewer  <span class="c-y">waiting</span>        │
+│             <span class="c-d">▸ ran</span> pepo worker start --repo acme/web --worktree new <span class="c-d">(1 call)</span>    ││    asked you #16           │
+│             ┌─ worker wk-checkout ─ claude · fix/rounding ─ <span class="c-g">● working</span> 4m ──┐   ││ <span class="c-d">○</span> digest    -              │
+│             │last: "Added a failing test for 0.005 rounding" [Enter] attach│   ││                            │
+│             └──────────────────────────────────────────────────────────────┘   ││ <span class="c-w">Turn queue</span>                 │
+│ <span class="c-d">10:44</span> <span class="c-g">scout</span>     PR #881 is up, checks green. @reviewer over to you.            ││  1. reviewer (you)         │
+│             <span class="c-d">↳ handed off to reviewer (mention)</span>                                 ││                            │
+│ <span class="c-d">10:45</span> <span class="c-m">reviewer</span>  Reading the diff... 2 notes on src/cart/total.ts:41, :58.      ││ <span class="c-w">Items here</span>                 │
+│             <span class="c-d">▸ ran 3 tool calls (gh pr diff, gh pr view, read)</span>                  ││  #16 <span class="c-y">needs you</span>             │
+│ <span class="c-d">10:47</span> <span class="c-m">reviewer</span>  <span class="c-y">Needs you:</span> approve or request changes? (item #16)              ││  #12 <span class="c-g">working</span>               │
+│                                                                                ││                            │
+│                                                                                ││ <span class="c-w">Stop chain</span>  <span class="k">Ctrl+S</span>         │
+│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ ││                            │
+│ &gt; @rev<span class="sel">iewer</span> looks fine, approve if the notes are nits_                         ││                            │
+│   <span class="c-d">@reviewer  @scout  @digest      Enter send · Shift+Enter newline · Esc cancel</span>││                            │
+│                                                                                ││                            │
+│                                                                                ││                            │
+└────────────────────────────────────────────────────────────────────────────────┘└────────────────────────────┘
+ <span class="k">Tab</span> focus  <span class="k">@</span> mention  <span class="k">Ctrl+S</span> stop all  <span class="k">a</span> answer #16  <span class="k">Enter</span> attach worker  <span class="k">Esc</span> back</pre></div>
+
+<h3>장면 3. 봇이 질문했을 때 답하고 승인하기</h3>
+<p>위 카드는 아이템 ask(질문 여러 개, 추천 표시)예요. 아래 카드는 워커 에이전트의 도구 권한 요청이에요. 둘 다 Needs you 목록에서 Enter로 열리고, 숫자 키로 고르면 끝나요.</p>
+<div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; pepo · needs you</div><pre>┌─ <span class="c-y">scout needs you</span> · item #14 · question 1 of 2 ───────────────────────────┐   <span class="c-d">flow</span>               
+│                                                                          │   Needs you list     
+│  <span class="c-w">Which branch should the hotfix target?</span>                                  │     │ Enter          
+│  <span class="c-d">Context: release/2.3 shipped Tuesday; main has the new pricing code.</span>    │     ▼                
+│                                                                          │   question card      
+│<span class="sel">  &gt; (1) release/2.3   <span class="c-g">recommended</span>  only affected prod line               </span> │     │ 1-4 / Enter    
+│    (2) main            needs pricing code reverted first                 │     ▼                
+│    (3) both            two PRs, cherry-pick                              │   next question      
+│    (4) Other...        write your own answer                             │     │ Enter          
+│                                                                          │     ▼                
+│  <span class="c-d">Next: 2/2 "Tag a patch release after merge?" [yes / no]</span>                 │   answer sent to     
+│                                                                          │   bot chat as mail   
+│ <span class="k">1-4</span> pick  <span class="k">Enter</span> confirm  <span class="k">e</span> add comment  <span class="k">s</span> snooze  <span class="k">Esc</span> later              │     │                
+└──────────────────────────────────────────────────────────────────────────┘     ▼                
+                                                                               item #14           
+┌─ <span class="c-r">Permission request</span> · worker wk-flaky (claude) · via bot scout ──────────┐   <span class="c-y">needs_you</span> → <span class="c-g">working</span>
+│                                                                          │                      
+│  <span class="c-w">Bash</span>  pnpm db:migrate --env test                                        │                      
+│  <span class="c-d">cwd ~/pepo/worktrees/acme-web/wk-flaky · asked 9m ago</span>                   │                      
+│                                                                          │                      
+│  <span class="k">y</span> allow once   <span class="k">a</span> allow for this worker   <span class="k">n</span> deny   <span class="k">t</span> deny + tell why     │                      
+│  <span class="k">o</span> open worker (attach) to look first                                    │                      
+└──────────────────────────────────────────────────────────────────────────┘                      
+ <span class="k">Tab</span> next card  <span class="k">A</span> answer all with recommended  <span class="k">Esc</span> back to list</pre></div>
+
+<h3>pepo 봇 설계 제안 (요약)</h3>
+<table>
+<tr><th>항목</th><th>orca</th><th>pepo 제안</th></tr>
+<tr><td>봇 폴더</td><td><code>~/.orca/bots/&lt;folder&gt;/</code> SOUL, MEMORY, AGENTS.md</td><td><code>~/.pepo/bots/&lt;name&gt;/</code>, 같은 파일 구성. 이렇게 하면 orca 봇 폴더를 그대로 가져올 수 있어요</td></tr>
+<tr><td>봇이 쓰는 도구</td><td><code>orca bot ...</code> CLI (에이전트 셸에서 실행)</td><td><code>pepo bot ...</code> CLI로 같은 방식. 어떤 에이전트든 셸만 있으면 동작해요. MCP 서버는 나중에 추가</td></tr>
+<tr><td>봇 엔진</td><td>구조화 세션 25종</td><td>1차: Claude Agent SDK. 2차: Codex app-server</td></tr>
+<tr><td>아이템, 그룹</td><td>SQLite, 상태 6개, 멘션 차례</td><td>같은 테이블 설계와 상태 이름을 그대로 번역</td></tr>
+<tr><td>누가 부르나</td><td>Cloud가 검사</td><td>데몬이 검사 (Slack user ID, Telegram ID 허용 목록)</td></tr>
+<tr><td>커넥터</td><td>Orca Cloud</td><td>Slack Socket Mode, Telegram long-poll, GitHub / Linear 폴링 (질문 3)</td></tr>
+<tr><td>휴대폰 알림</td><td>모바일 앱 푸시</td><td>Slack 또는 Telegram DM으로 "needs you"를 보내고 거기서 답하기</td></tr>
+</table>
+
+</main></body></html>

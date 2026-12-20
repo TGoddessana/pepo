@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>03. 기술 결정: 데몬, 에이전트 화면, 언어, 포크 vs 재작성</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#fff; --ink:#1f2328; --muted:#59636e; --line:#d1d9e0;
+  --keep:#1a7f37; --keep-bg:#dafbe1; --drop:#cf222e; --drop-bg:#ffebe9;
+  --talk:#9a6700; --talk-bg:#fff8c5; --pick:#0969da; --pick-bg:#ddf4ff;
+  --term-bg:#0d1117; --term-ink:#c9d1d9;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif}
+header.top{position:sticky;top:0;z-index:10;background:#24292f;color:#fff;padding:10px 24px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header.top b{font-size:16px;letter-spacing:.5px}
+header.top a{color:#c9d1d9;text-decoration:none;font-size:14px;padding:3px 8px;border-radius:6px}
+header.top a.on,header.top a:hover{background:#3d444d;color:#fff}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+h1{font-size:28px;margin:6px 0 16px}
+h2{font-size:22px;margin:44px 0 12px;padding-top:12px;border-top:2px solid var(--line)}
+h3{font-size:17px;margin:26px 0 8px}
+p{margin:8px 0}
+code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#eff1f3;padding:1px 5px;border-radius:4px}
+a{color:var(--pick)}
+.summary{background:var(--pick-bg);border:1px solid #9cd0ff;border-left:6px solid var(--pick);border-radius:10px;padding:14px 18px;margin:0 0 22px}
+.summary h4{margin:0 0 6px;font-size:14px;color:var(--pick)}
+.summary ul{margin:0;padding-left:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.stat{font-size:26px;font-weight:700}
+.stat small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid var(--line);padding:6px 9px;vertical-align:top;text-align:left}
+th{background:#f0f3f6;font-weight:600;position:sticky;top:46px}
+td code{font-size:12px;word-break:break-all}
+tr.keep td:first-child{border-left:5px solid var(--keep)}
+tr.drop td:first-child{border-left:5px solid var(--drop)}
+tr.talk td:first-child{border-left:5px solid var(--talk)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.tag.keep{background:var(--keep-bg);color:var(--keep)}
+.tag.drop{background:var(--drop-bg);color:var(--drop)}
+.tag.talk{background:var(--talk-bg);color:var(--talk)}
+.tag.pick{background:var(--pick);color:#fff}
+.tag.fact{background:#eaeef2;color:#424a53}
+.tag.guess{background:#fbefff;color:#8250df}
+.pick-col{background:var(--pick-bg)!important;outline:2px solid var(--pick);outline-offset:-2px}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
+.mermaid{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;overflow:auto;text-align:center}
+.note{font-size:13px;color:var(--muted)}
+.callout{border-radius:10px;padding:12px 16px;margin:14px 0;border:1px solid}
+.callout.warn{background:var(--talk-bg);border-color:#d4a72c}
+.callout.bad{background:var(--drop-bg);border-color:#ff8182}
+.callout.good{background:var(--keep-bg);border-color:#4ac26b}
+/* terminal mockups */
+.term{background:var(--term-bg);color:var(--term-ink);border-radius:10px;margin:14px 0;box-shadow:0 6px 24px rgba(0,0,0,.18);overflow:hidden}
+.term .bar{background:#22272e;padding:7px 12px;font:12px ui-monospace,Menlo,monospace;color:#8b949e;display:flex;gap:6px;align-items:center}
+.term .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.term pre{margin:0;padding:12px 14px;font:13px/1.18 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto;white-space:pre}
+.term .k{background:#c9d1d9;color:#0d1117;padding:0;border-radius:2px;font-weight:700}
+.c-g{color:#3fb950}.c-y{color:#d29922}.c-r{color:#f85149}.c-b{color:#58a6ff}.c-m{color:#bc8cff}.c-d{color:#6e7681}.c-w{color:#f0f6fc;font-weight:700}.c-c{color:#39c5cf}
+.sel{background:#1f6feb55}
+.score td,.score th{text-align:center}
+.score td:first-child,.score th:first-child{text-align:left}
+.bar-cell{position:relative}
+.toc a{display:block;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;text-decoration:none;color:var(--ink)}
+.toc a:hover{border-color:var(--pick)}
+.toc a b{color:var(--pick)}
+
+/* readable TUI mockups (background-separated panes) */
+.tui{background:#0f1115;color:#c9d1d9;border-radius:10px;overflow:hidden;margin:14px 0;width:max-content;box-shadow:0 6px 24px rgba(0,0,0,.18);
+  font:13px/1.38 "JetBrains Mono","D2Coding",ui-monospace,SFMono-Regular,Menlo,monospace;max-width:100%;overflow-x:auto}
+.tui-cap{background:#22272e;padding:6px 12px;font-size:12px;color:#8b949e;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif}
+.tui-top,.tui-bot{background:#1b1f26;white-space:pre;padding:3px 0}
+.tui-body{display:flex;align-items:flex-start}
+.pane{white-space:pre;padding:8px 1ch;box-sizing:border-box;flex:none}
+.p-side{background:#151a21}.p-main{background:#0f1115}
+.p-card{background:#1b2129;border-radius:8px;margin:12px 2ch}
+.gap{flex:none}
+.ln{display:block}
+.ln.sel{background:#1f2d3d;box-shadow:inset 3px 0 0 #6cb6ff}
+.ln.hdr{color:#7d8590;font-weight:700}
+.ln.inp{background:#262c36;border-radius:4px;margin:3px 0;color:#8b949e}
+.t-g{color:#57ab5a}.t-y{color:#daaa3f}.t-r{color:#e5534b}.t-b{color:#6cb6ff}.t-m{color:#b083f0}.t-c{color:#39c5cf}
+.t-w{color:#f0f6fc;font-weight:700}.t-d{color:#8b949e}.t-f{color:#5c6672}
+.t-k{background:#373e47;color:#e6edf3;border-radius:3px}
+.t-u{text-decoration:underline 2px #6cb6ff;text-underline-offset:4px}
+.ba{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+details{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+</style>
+
+<script type="module">
+import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+mermaid.initialize({startOnLoad:true, securityLevel:'loose', theme:'base',
+  flowchart:{htmlLabels:true, curve:'basis'}, sequence:{showSequenceNumbers:true, wrap:true},
+  themeVariables:{fontFamily:'-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif', fontSize:'14px',
+    primaryColor:'#ddf4ff', primaryBorderColor:'#0969da', primaryTextColor:'#1f2328', lineColor:'#59636e',
+    secondaryColor:'#fff8c5', tertiaryColor:'#f6f8fa', critBkgColor:'#ffd8d3', critBorderColor:'#cf222e', taskTextDarkColor:'#1f2328'}});
+</script>
+
+</head><body>
+<header class="top"><b>pepo 1단계 분석</b><a href="index.html">개요</a><a href="01-orca-analysis.html">1. orca 분석</a><a href="02-bots.html">2. 봇</a><a href="03-decisions.html" class=on>3. 기술 결정</a><a href="04-revised-plan.html">4. 수정 계획</a><a href="05-tui-design.html">5. TUI 디자인</a><a href="06-mvp-plan.html">6. 1차 기획</a><a href="07-orchestration.html">7. 오케스트레이션</a><a href="08-settings.html">8. 설정과 온보딩</a><a href="09-p4.html">9. P4</a><a href="10-p5.html">10. P5 에이전트</a><a href="11-p5-accounts.html">11. P5 계정과 데이터</a><a href="12-packaging.html">12. 설치와 배포</a><span style="margin-left:auto;font-size:12px;color:#8b949e">기준: stablyai/orca @ 19f0a42 (2026-12-09)</span></header>
+<main>
+<h1>03. 기술 결정</h1>
+<div class="callout warn" style="margin-top:0"><b>업데이트 (답변 반영):</b> 범위와 일부 결정이 <a href="04-revised-plan.html">04. 수정 계획</a>에서 바뀌었어요. 어긋나는 부분은 04가 우선이에요.</div>
+
+<div class="summary"><h4>요약 (추천안)</h4><ul>
+<li><b>데몬: B안.</b> <code>pepo daemon</code>이 봇, 에이전트 PTY, worktree, 스케줄러를 들고 있어요. <code>pepo</code> TUI는 Unix 소켓 JSON-RPC로 붙는 클라이언트예요. orca도 PTY는 이미 이렇게 해요.</li>
+<li><b>에이전트 화면: C안</b>(attach / detach). 평소에는 목록, 상태, 미리보기만 보여 줘요. 고르면 그 PTY에 전체 화면으로 붙어서 바이트를 그대로 통과시켜요. 상태는 화면이 아니라 <b>에이전트 훅</b>으로 알아내요.</li>
+<li><b>언어: Python + Textual</b>(점수 47 / 60, 1위). 단 조건이 있어요. 에이전트 화면을 TUI 안에 직접 그리는 B안을 고르면 Python이 가장 약해져요.</li>
+<li><b>방향: 참고해서 새로 짜기.</b> 코드는 옮기지 않고, 데이터 모양, 상태 이름, 알고리즘, 프롬프트 문구는 출처를 밝히고 번역해서 가져와요. 포크는 남는 코어만 140만 줄이라 혼자 유지할 수 없어요.</li>
+</ul></div>
+
+<h2 id="daemon">4-1. 데몬이 필요한가</h2>
+<p>봇은 Slack 메시지, 예약 시간, 워커 완료 메일에 맞춰 깨어나야 해요. orca 문서에도 "Requests from Slack, GitHub and Linear wait up to a day for the computer to come back"이라고 적혀 있어요(<code>docs/site/content/docs/bots/index.mdx</code>). 창이 닫히면 봇이 멈추는 구조는 봇이 필수인 pepo와 맞지 않아요.</p>
+<div class="grid g3">
+<div class="card">
+<h3 style="margin-top:0">A. TUI 하나가 전부</h3>
+<pre class="mermaid">
+flowchart TB
+  T["pepo TUI<br/>봇 + PTY + 스케줄러"] --> A1["에이전트들"]
+  T --> S1["Slack"]
+  X["창을 닫으면 전부 멈춤"]:::bad
+  classDef bad fill:#ffebe9,stroke:#cf222e
+</pre>
+</div>
+<div class="card pick-col">
+<h3 style="margin-top:0">B. pepo daemon + TUI 클라이언트 <span class="tag pick">추천</span></h3>
+<pre class="mermaid">
+flowchart TB
+  T1["pepo TUI"] -- "Unix 소켓<br/>JSON-RPC" --> D["pepo daemon"]
+  T2["pepo CLI<br/>(에이전트가 실행)"] -- "같은 소켓" --> D
+  D --> A1["에이전트 PTY"]
+  D --> S1["Slack / Telegram"]
+  D --> SCH["스케줄러"]
+</pre>
+</div>
+<div class="card">
+<h3 style="margin-top:0">C. orca의 orcad를 그대로 사용</h3>
+<pre class="mermaid">
+flowchart TB
+  T["pepo TUI"] -- "orca RPC<br/>(1,232개 메서드)" --> O["orcad<br/>orca serve"]
+  O --> A1["에이전트"]
+  O --> CC["Orca Cloud<br/>(로그인 필요)"]
+</pre>
+</div>
+</div>
+<table>
+<tr><th>기준</th><th>A. TUI 단독</th><th class="pick-col">B. 자체 데몬</th><th>C. orcad 재사용</th></tr>
+<tr><td>창 닫아도 봇 동작</td><td><span class="tag drop">안 됨</span></td><td class="pick-col"><span class="tag keep">됨</span></td><td><span class="tag keep">됨</span></td></tr>
+<tr><td>구현량</td><td>가장 적음</td><td class="pick-col">중간 (소켓 서버 + 클라이언트 분리)</td><td>TUI만 짜면 됨</td></tr>
+<tr><td>에이전트 PTY 유지</td><td>창과 같이 죽음</td><td class="pick-col">데몬이 보유, 다시 붙기 가능</td><td>orca 데몬이 보유</td></tr>
+<tr><td>언어 선택</td><td>자유</td><td class="pick-col">자유</td><td>클라이언트는 자유, 서버는 orca(TS)에 고정</td></tr>
+<tr><td>의존성 위험</td><td>낮음</td><td class="pick-col">낮음</td><td><b>높음</b>: orca 설치 필요. 내부 RPC는 공개 API가 아니고, PR 번호가 6만 번대일 만큼 자주 바뀜 <span class="tag guess">추측</span></td></tr>
+<tr><td>봇 커넥터</td><td>직접 구현</td><td class="pick-col">직접 구현</td><td>Orca Cloud 계정에 묶임</td></tr>
+<tr><td>원격 서버에서 쓰기</td><td>ssh + tmux 필요</td><td class="pick-col">서버에서 데몬 실행, ssh로 TUI 접속</td><td>orca serve 페어링</td></tr>
+</table>
+<div class="callout good"><b>왜 B인가:</b> orca 자신도 같은 결론에 도달했어요. PTY 데몬은 <code>detached: true</code>로 떼어 내서 앱이 꺼져도 살려 두고(<code>src/main/daemon/launch/daemon-launched-child-spawn.ts:139-141</code>), 헤드리스 코어는 <code>orcad</code>로 따로 뽑아 놨어요. pepo는 처음부터 이 모양으로 시작하면 돼요. C는 "가장 빨리 돌아가는 프로토타입"으로는 매력적이에요. 하지만 pepo가 orca의 원격 조종기가 되어 버리고, 커넥터가 Orca Cloud에 묶여요.</div>
+
+<h3>B안 상세 구조</h3>
+<pre class="mermaid">
+flowchart LR
+  subgraph CLIENTS["클라이언트"]
+    TUI["pepo (TUI)<br/>Textual"]
+    CLI["pepo bot / worker / item ...<br/>(봇 에이전트가 셸에서 실행)"]
+    HOOK["pepo hook 이벤트명<br/>(에이전트 훅이 실행)"]
+  end
+  subgraph DAEMON["pepo daemon (asyncio, 1 프로세스)"]
+    RPC["RPC 서버<br/>~/.pepo/run/pepo.sock (0600)<br/>JSON-RPC 2.0, 줄 단위 JSON"]
+    PTYM["PTY 매니저<br/>ptyprocess + 링버퍼<br/>+ pyte 화면 사본"]
+    STAT["상태 추적기<br/>훅 이벤트 → working / waiting / done"]
+    BOTS["봇 런타임<br/>세션, 아이템, 그룹 차례"]
+    SCH["스케줄러<br/>rrule / cron, 60초 틱"]
+    CONN["커넥터<br/>Slack Socket Mode, Telegram,<br/>GitHub / Linear 폴링"]
+    GIT["worktree 관리<br/>git CLI"]
+    DB[("SQLite<br/>~/.pepo/pepo.db")]
+  end
+  AG["에이전트 PTY들<br/>claude, codex"]
+  SDK["봇 세션<br/>Claude Agent SDK"]
+  TUI -- "요청 + 구독(알림)" --> RPC
+  TUI -. "attach: 원시 바이트 스트림" .-> PTYM
+  CLI --> RPC
+  HOOK --> RPC
+  RPC --> BOTS & PTYM & GIT & SCH
+  PTYM --> AG
+  AG -- "훅" --> HOOK
+  STAT --> BOTS
+  BOTS --> SDK
+  CONN --> BOTS
+  BOTS & SCH & STAT --> DB
+</pre>
+<table>
+<tr><th>통신 항목</th><th>제안</th><th>이유</th></tr>
+<tr><td>전송</td><td>Unix 도메인 소켓 <code>~/.pepo/run/pepo.sock</code>, 권한 0600</td><td>로컬 전용이고 파일 권한으로 인증돼요. orca CLI도 Unix 소켓 + NDJSON이에요(<code>src/cli/runtime/connection/transport.ts:56-265</code>).</td></tr>
+<tr><td>프로토콜</td><td>JSON-RPC 2.0, 한 줄에 메시지 하나</td><td>표준이라 디버깅하기 쉬워요(<code>socat</code>으로 바로 확인 가능). 언어에 묶이지 않아요.</td></tr>
+<tr><td>실시간 갱신</td><td><code>subscribe</code> 후 서버가 notification 전송 (상태, 아이템, 채팅 토큰)</td><td>TUI는 화면만 갱신하면 돼요.</td></tr>
+<tr><td>attach</td><td>새 연결에서 <code>terminal.attach</code>를 부르면 그 연결이 원시 바이트 스트림으로 바뀜. 크기 변경은 별도 제어 메시지</td><td>JSON 인코딩 비용이 없고, dtach / abduco와 같은 검증된 방식이에요.</td></tr>
+<tr><td>에이전트 훅</td><td>Claude Code 훅에 <code>pepo hook &lt;event&gt;</code> 명령을 등록. stdin JSON을 소켓으로 전달</td><td>orca는 <code>curl</code> + 로컬 HTTP 서버를 써요(<code>hook-post-command.ts:106</code>). 소켓 하나로 줄이면 열린 포트가 없어요.</td></tr>
+<tr><td>원격 사용</td><td>서버에서 데몬 실행, <code>ssh host -t pepo</code></td><td>TUI라서 SSH가 곧 원격 클라이언트예요. HTTP나 WebSocket은 필요할 때 추가해요.</td></tr>
+<tr><td>데몬 수명</td><td><code>pepo</code> 실행 시 없으면 자동 시작. 원하면 launchd / systemd 서비스로 등록</td><td>봇이 재부팅 후에도 깨어나려면 서비스 등록이 필요해요.</td></tr>
+</table>
+
+<h2 id="screen">4-2. 에이전트 화면을 어떻게 보여줄까</h2>
+<h3>orca는 지금 어떻게 하나</h3>
+<table>
+<tr><th>부분</th><th>orca의 방식</th><th>근거</th></tr>
+<tr><td>PTY</td><td>Rust <code>orca-terminal-host</code>가 실제 PTY를 들고, node-pty(패치본)는 대체 경로. 그 위에 분리된 Node 데몬</td><td><code>src/main/pty/rust-pty-host/pty-backend.ts:287,302</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>렌더러</td><td>화면은 renderer의 xterm.js(WebGL)가 그림</td><td><code>src/renderer/src/lib/pane-manager/pane-dom-creation.ts:66</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>화면 사본</td><td>데몬이 PTY마다 <code>@xterm/headless</code>로 화면 사본을 유지. 다시 붙을 때 스냅샷을 줌. 스크롤백은 디스크에도 저장</td><td><code>src/main/daemon/emulation/headless-emulator.ts:69,272</code>, <code>history/storage/history-manager.ts:38</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>상태 감지 1순위</td><td><b>에이전트 훅</b>. Claude Code 등 22종에 훅을 설치하고, 훅이 <code>curl</code>로 127.0.0.1에 POST</td><td><code>src/main/agent-hooks/installation/managed-agent-hook-registry.ts:58-80</code>, <code>src/main/claude/hooks/claude-managed-hook-events.ts:13-65</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>상태 감지 보조</td><td>OSC 7501 시퀀스, 터미널 제목의 스피너 글자, 프로세스 트리, transcript 파일</td><td><code>src/shared/program-status/protocol.ts:6</code>, <code>src/shared/agent-status/title/agent-title-status.ts:53</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>상태 값</td><td><code>working</code>, <code>blocked</code>, <code>waiting</code>, <code>done</code>. 화면 단계는 needs-you / working / done / rest. 1.5초 조용하면 done으로 확정</td><td><code>src/shared/agent-status/contracts/agent-status-types.ts:31</code>, <code>lifecycle/agent-transitions.ts:13,145</code> <span class="tag fact">확인</span></td></tr>
+<tr><td>프롬프트 입력</td><td>argv, 플래그, 시작 후 bracketed paste + Enter 중 에이전트별로 선택</td><td><code>src/shared/agent-launch/startup/agent-prompt-injection.ts:11-15</code> <span class="tag fact">확인</span></td></tr>
+</table>
+<div class="grid g2">
+<div class="card"><b>훅 이벤트를 상태로 바꾸는 표</b> (<code>src/shared/agent-hook-listener/providers/compatible-lifecycle-events.ts:16-47</code>)
+<table>
+<tr><th>훅 이벤트</th><th>상태</th></tr>
+<tr><td>UserPromptSubmit, PostToolUse</td><td><span class="tag keep">working</span></td></tr>
+<tr><td>PreToolUse</td><td><span class="tag keep">working</span> (AskUserQuestion 도구면 <span class="tag talk">waiting</span>)</td></tr>
+<tr><td>PermissionRequest, Notification(permission_prompt)</td><td><span class="tag talk">waiting</span></td></tr>
+<tr><td>Stop, StopFailure, SessionEnd, SessionStart</td><td><span class="tag fact">done</span></td></tr>
+</table>
+<p class="note">이 표는 언어와 상관없이 그대로 옮길 수 있어요. pepo 상태 감지의 핵심이에요.</p></div>
+<div class="card"><b>중요한 발견:</b> 화면을 그리는 일과 상태를 아는 일이 <b>완전히 분리</b>돼 있어요. 상태는 훅이 알려 주기 때문에, pepo가 에이전트 화면을 직접 해석할 필요가 없어요. 그래서 화면 처리는 "얼마나 예쁘게 보여 줄까"의 문제로만 남고, 가장 단순한 방식(C)을 골라도 상태 표시 품질은 똑같아요.</div>
+</div>
+
+<h3>세 가지 방식 비교</h3>
+<table class="score">
+<tr><th>기준</th><th>A. tmux / zellij에 맡김</th><th>B. VT 에뮬레이터 내장</th><th class="pick-col">C. attach / detach <span class="tag pick">추천</span></th></tr>
+<tr><td>구현 난이도</td><td><span class="tag keep">쉬움</span> tmux 명령 호출</td><td><span class="tag drop">어려움</span> 에뮬레이터, 키 변환, 분할 렌더링</td><td class="pick-col"><span class="tag talk">중간</span> PTY 데몬 + 바이트 중계 (dtach 수준)</td></tr>
+<tr><td>화면 깨짐 위험</td><td><span class="tag keep">낮음</span> tmux가 검증됨</td><td><span class="tag drop">높음</span> Claude Code와 Codex는 복잡한 TUI. pyte는 일부 모드와 트루컬러가 약함 <span class="tag guess">외부 지식</span></td><td class="pick-col"><span class="tag keep">낮음</span> 사용자의 진짜 터미널이 그림</td></tr>
+<tr><td>키 입력 처리</td><td><span class="tag talk">충돌</span> tmux prefix, tmux 안의 tmux</td><td><span class="tag drop">어려움</span> 모든 키를 다시 인코딩해야 함</td><td class="pick-col"><span class="tag keep">단순</span> 분리 키 하나만 가로챔 (예: Ctrl+] 두 번)</td></tr>
+<tr><td>상태 감지</td><td>훅 (같음) + <code>capture-pane</code></td><td>훅 (같음) + 화면 해석 가능</td><td class="pick-col">훅 (같음) + 데몬의 pyte 사본</td></tr>
+<tr><td>사용자 경험</td><td><span class="tag talk">보통</span> pepo와 tmux를 오가는 느낌</td><td><span class="tag keep">최고</span> 여러 에이전트를 한 화면에 나란히</td><td class="pick-col"><span class="tag keep">좋음</span> 한 번에 하나만 크게. 목록에는 미리보기</td></tr>
+<tr><td>외부 의존</td><td>tmux 설치 필수</td><td>없음</td><td class="pick-col">없음</td></tr>
+<tr><td>4-1(B)와 궁합</td><td>tmux 서버가 사실상 두 번째 데몬이 됨</td><td>데몬이 에뮬레이터를 들고 TUI가 그림</td><td class="pick-col"><b>딱 맞음</b>: 데몬이 PTY를 들고 TUI가 붙었다 떨어짐. orca 구조와 같음</td></tr>
+</table>
+<div class="callout good"><b>추천: C.</b> 데몬이 PTY와 링버퍼, 그리고 pyte로 만든 "대충 맞는" 화면 사본을 들고 있어요. 목록 화면의 미리보기는 그 사본의 마지막 몇 줄과 훅이 주는 <code>lastAssistantMessage</code>로 보여 줘요. 붙을 때는 TUI가 잠시 물러나고(Textual <code>App.suspend()</code>), 원시 바이트를 그대로 통과시켜요. 그리고 크기 변경 신호(SIGWINCH)를 보내서 에이전트가 화면을 스스로 다시 그리게 해요. 사본이 조금 틀려도 사용자가 보는 화면에는 영향이 없어요.</div>
+<div class="callout warn"><b>지금의 결론 (2026-12-11):</b> C에 B를 얹은 모양이에요. 데몬이 PTY를 들고(C), 앱 안에서는 pyte 위젯으로 터미널 탭을 그려요(B, P0 S3에서 읽기, 입력, 초당 49~60번 갱신을 확인). 마우스, 이미지, OSC 52가 필요하면 <code>Ctrl+]</code> <code>a</code>로 전체 화면 attach(C)를 써요. 한때 만든 "tmux 안에서는 터미널 탭을 진짜 tmux pane으로" 하는 배치(A에 가까움)는 지웠어요. pepo는 tmux 창을 나누지 않고, tmux pane 안에서 앱 하나로 잘 도는 것을 목표로 해요.</div>
+<div class="callout warn"><b>B를 원한다면 언어 선택이 바뀌어요.</b> 여러 에이전트를 한 화면에 나란히 띄우려면 에뮬레이터 품질이 전부예요. 품질 순서는 TS <code>@xterm/headless</code>(orca가 쓰는 것) ≥ Rust <code>vt100</code> + <code>tui-term</code> > Go <code>vt10x</code> > Python <code>pyte</code>라고 봐요 <span class="tag guess">외부 지식, 검증 필요</span>. 나중에 "분할 보기"가 꼭 필요해지면 C 위에 실험 기능으로 얹는 걸 추천해요.</div>
+
+<h3>C안 화면 목업</h3>
+<p>평소 화면: worktree와 에이전트 목록, 고른 에이전트의 미리보기(읽기 전용).</p>
+<div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; pepo · workspaces</div><pre>┌─ Workspaces · acme/web ──────────────────────────────────────────────────────────────────────────────────────┐
+│ <span class="c-w">WORKTREE             AGENT    STATE        AGE   LAST</span>                                                        │
+│<span class="sel"> fix/rounding         claude   <span class="c-g">● working</span>    4m    Editing src/cart/total.ts      </span>                             │
+│ flaky-cart           codex    <span class="c-y">◐ needs you</span>  1m    Permission: Bash pnpm db:...                                │
+│ zod-v4               claude   <span class="c-b">✓ done</span>       12m   "Upgraded 14 call sites"                                    │
+│ docs-typo            gemini   <span class="c-d">○ idle</span>       2h    -                                                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Preview · fix/rounding (read only, last 8 lines) ───────────────────────────────────────────────────────────┐
+│ <span class="c-d">●</span> Update(src/cart/total.ts)                                                                                  │
+│   └  Updated src/cart/total.ts with 3 additions and 1 removal                                                │
+│ <span class="c-d">●</span> Bash(pnpm vitest run cart)                                                                                 │
+│   └  <span class="c-g">✓</span> 42 passed (1.2s)                                                                                      │
+│ <span class="c-d">●</span> Now I'll open the pull request.                                                                            │
+│                                                                                                              │
+│ <span class="c-d">Diff vs main: 3 files, +41 -7      [d] view diff   [Enter] attach</span>                                            │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ <span class="k">Enter</span> attach  <span class="k">d</span> diff  <span class="k">n</span> new agent  <span class="k">x</span> remove worktree  <span class="k">b</span> bots  <span class="k">q</span> quit</pre></div>
+<p>Enter로 붙은 화면: 에이전트가 터미널 전체를 써요. pepo는 바이트만 중계해요.</p>
+<div class="term"><div class="bar"><i style="background:#ff5f56"></i><i style="background:#ffbd2e"></i><i style="background:#27c93f"></i>&nbsp; pepo attach fix/rounding  ·  claude 화면이 터미널 전체를 씀</div><pre><span class="c-d">╭───────────────────────────────────────────────────────────────────────────────────╮</span>
+<span class="c-d">│</span> <span class="c-m">*</span> Welcome to Claude Code                                                          <span class="c-d">│</span>
+<span class="c-d">╰───────────────────────────────────────────────────────────────────────────────────╯</span>
+
+ &gt; fix the checkout rounding bug, add a test first
+
+ ● Update(src/cart/total.ts)
+   └  Updated src/cart/total.ts with 3 additions and 1 removal
+ ● Bash(pnpm vitest run cart)
+   └  42 passed (1.2s)
+
+ ╭─────────────────────────────────────────────────────────────────────────────────╮
+ │ &gt; _                                                                             │
+ ╰─────────────────────────────────────────────────────────────────────────────────╯
+   <span class="c-d">? for shortcuts</span>
+
+<span class="c-d">(pepo는 화면을 그리지 않고 바이트를 그대로 통과시킴. 분리: </span><span class="k">Ctrl+]</span><span class="c-d"> 두 번 누르면 목록으로 복귀)</span></pre></div>
+<pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor U as 사용자
+  participant T as pepo TUI
+  participant D as pepo daemon
+  participant P as 에이전트 PTY
+  U->>T: 목록에서 Enter
+  T->>T: App.suspend() (화면 내주기, raw 모드)
+  T->>D: 새 연결: terminal.attach(id, cols, rows)
+  D->>P: 창 크기 설정 (TIOCSWINSZ) → 에이전트가 다시 그림
+  D-->>T: (선택) 화면 사본 + 이후 실시간 바이트
+  loop 붙어 있는 동안
+    U->>T: 키 입력
+    T->>D: 바이트 그대로
+    D->>P: write
+    P-->>D: 출력
+    D-->>T: 바이트 그대로 (링버퍼와 pyte에도 기록)
+  end
+  U->>T: Ctrl+] Ctrl+]
+  T->>D: detach
+  T->>T: TUI 복귀, 목록 다시 그림
+</pre>
+
+<h2 id="lang">5. 언어와 TUI 프레임워크</h2>
+<div class="callout warn"><b>먼저 짚을 사실:</b> TypeScript를 골라도 <b>봇 코드를 그대로 가져올 수는 없어요.</b> 봇 코드는 193단 런타임 서비스에 묶여 있어서(<code>src/main/bots/bot-chat-session.ts:258-363</code>), 떼어 내려면 결국 orcad 전체를 들고 와야 해요. TS의 재사용 이점은 "스키마, 상태 계산, 훅 정규화 같은 순수 파일 일부를 복사할 수 있다" 정도예요. 그래서 재사용 점수 차이가 생각보다 작아요.</div>
+<p class="note">점수는 1~5점이고, 가중치를 곱해 합쳤어요(최대 60). 라이브러리 정보는 제 지식(2026년 6월 기준)이라 착수 전에 버전을 확인해야 해요. 숙련도는 질문에 적어 준 내용(백엔드, Python 가장 익숙, 프론트엔드는 잘 안 함)을 반영했어요.</p>
+<table class="score">
+<tr><th>기준 (가중치)</th><th class="pick-col">Python + Textual</th><th>Go + Bubble Tea</th><th>Rust + Ratatui</th><th>TS + Ink</th></tr>
+<tr><td>orca 봇 코드 재사용 (×2)</td><td class="pick-col">2<br><span class="note">설계, 스키마를 번역</span></td><td>1</td><td>1</td><td>3<br><span class="note">순수 파일 일부 복사</span></td></tr>
+<tr><td>데몬, PTY, VT 지원 (×3)<br><span class="note">C안 기준</span></td><td class="pick-col">4<br><span class="note">asyncio, ptyprocess, pyte(약함), Textual suspend</span></td><td>5<br><span class="note">creack/pty, goroutine</span></td><td>5<br><span class="note">portable-pty, vt100, tui-term</span></td><td>4<br><span class="note">node-pty, @xterm/headless 최고</span></td></tr>
+<tr><td>Slack, GitHub, Linear, 에이전트 SDK (×2)</td><td class="pick-col">5<br><span class="note">claude-agent-sdk 공식, slack_bolt Socket Mode, python-telegram-bot</span></td><td>3<br><span class="note">slack-go 좋음, Claude Agent SDK 없음(CLI stream-json 직접)</span></td><td>2<br><span class="note">SDK 없음, Slack 크레이트 약함</span></td><td>5<br><span class="note">공식 SDK, @slack/bolt, @linear/sdk</span></td></tr>
+<tr><td>배포 편의 (×1)</td><td class="pick-col">3<br><span class="note">uv tool / pipx, brew formula. 단일 바이너리 어려움</span></td><td>5<br><span class="note">단일 바이너리</span></td><td>5<br><span class="note">단일 바이너리</span></td><td>3<br><span class="note">npm -g, node-pty 네이티브 빌드</span></td></tr>
+<tr><td>시작 속도, 메모리 (×1)</td><td class="pick-col">3<br><span class="note">TUI 수백 ms, 데몬이 상주하니 덜 중요</span></td><td>5</td><td>5</td><td>2<br><span class="note">Ink 재렌더 비용</span></td></tr>
+<tr><td>내 숙련도 (×3)</td><td class="pick-col">5</td><td>2</td><td>1</td><td>2<br><span class="note">Ink는 React라 프론트 방식</span></td></tr>
+<tr style="font-weight:700;font-size:15px"><td>합계 (60점 만점)</td><td class="pick-col">47</td><td>41</td><td>36</td><td>39</td></tr>
+</table>
+<pre class="mermaid">
+xychart-beta
+  title "가중 합계 (60점 만점)"
+  x-axis ["Python+Textual", "Go+Bubble Tea", "TS+Ink", "Rust+Ratatui"]
+  y-axis "점수" 0 --> 60
+  bar [47, 41, 39, 36]
+</pre>
+<div class="grid g2">
+<div class="callout good"><b>Python + Textual이 맞는 이유</b><ul>
+<li>봇의 본체는 "에이전트 SDK 세션 + SQLite + 스케줄러 + 커넥터"예요. 전형적인 백엔드 일이고, Python 생태계가 가장 두꺼워요. 특히 Claude Agent SDK가 공식으로 있어요.</li>
+<li>C안을 고르면 VT 에뮬레이션이 핵심 경로에서 빠져요. Python의 가장 약한 고리(pyte)가 "미리보기용"으로 밀려나요.</li>
+<li>혼자 오래 유지하려면 숙련도가 가장 큰 변수예요.</li>
+</ul></div>
+<div class="callout warn"><b>솔직히 걸리는 점</b><ul>
+<li>단일 바이너리 배포가 어려워요. <code>uv tool install pepo</code>나 brew formula가 현실적이에요.</li>
+<li>에이전트를 한 화면에 나란히 띄우는 기능(B안)이 필수라면 Python은 꼴찌예요. 그 경우엔 Rust나 TS가 맞아요.</li>
+<li>Textual의 채팅 같은 긴 스크롤 화면은 직접 최적화가 필요할 수 있어요 <span class="tag guess">추측</span>.</li>
+</ul></div>
+</div>
+
+<h2 id="fork">6. 포크냐 재작성이냐</h2>
+<table>
+<tr><th>방향</th><th>내용</th><th>장점</th><th>단점</th><th>판단</th></tr>
+<tr class="drop"><td>포크해서 걷어내기 (TS)</td><td>Electron, renderer를 지우고 orcad 위에 Ink TUI</td><td>봇, 오케스트레이션, 훅, 25종 에이전트가 첫날부터 동작</td><td>남는 코드 약 140만 줄 + shared 44만 줄. 193단 런타임. 상류 변경을 따라가거나 끊거나 둘 중 하나. 커넥터는 여전히 Orca Cloud</td><td><span class="tag drop">비추천</span></td></tr>
+<tr class="talk"><td>orcad 클라이언트 (사이 1)</td><td>orca를 설치해 두고 pepo는 그 RPC에 붙는 TUI만</td><td>가장 빨리 쓸 만해짐. 언어 자유</td><td>"pepo"가 아니라 "orca용 TUI"가 됨. 내부 RPC 호환성을 보장받지 못함</td><td><span class="tag talk">실험용으로만</span></td></tr>
+<tr class="keep" style="outline:2px solid var(--pick)"><td><b>참고해서 새로 짜기 + 설계 번역 (사이 2)</b></td><td>Python으로 새로 작성. orca의 데이터 모양, 상태, 알고리즘, 프롬프트 문구, 훅 매핑을 출처를 밝히고 번역</td><td>코드량을 통제할 수 있음(목표 1~2만 줄). 내 언어. 클라우드 의존 없음</td><td>봇 기능을 다시 구현해야 함. orca의 세세한 엣지 케이스 처리를 처음엔 놓침</td><td><span class="tag pick">추천</span></td></tr>
+</table>
+<h3>orca에서 "번역해서 가져올" 목록</h3>
+<div class="grid g3">
+<div class="card"><b>데이터 모양</b><ul><li>BotSchema 핵심 필드 (<code>bot-record-schemas.ts</code>)</li><li>아이템, ask, 링크, 이벤트 (<code>bot-items.ts</code>, <code>bot-item-ask.ts</code>)</li><li>자동화 정의 (<code>automation-definition.ts</code>)</li><li>orca.yaml의 <code>scripts.setup/archive</code> (<code>orca-yaml-hook-types.ts:15-30</code>)</li></ul></div>
+<div class="card"><b>알고리즘</b><ul><li>그룹 차례와 멘션 넘기기 (<code>bot-group-mentions.ts</code>, <code>bot-group-mention-handoffs.ts</code>)</li><li>훅 이벤트 → 상태 표 (<code>compatible-lifecycle-events.ts</code>)</li><li>done 확정 1.5초 규칙</li><li><code>canAskBot</code> 접근 규칙</li></ul></div>
+<div class="card"><b>문구와 지식</b><ul><li>봇 preamble 규칙 (<code>bot-preamble.ts</code>)</li><li>봇 CLI 설명서 (<code>skill-guides/orca-cli/references/bots.md</code>)</li><li>에이전트별 실행 플래그 (<code>catalog/tui-agent-config.ts</code>)</li><li>Claude 훅 이벤트 목록</li></ul></div>
+</div>
+
+<h3>MIT 라이선스 고지와 원저작자 표기</h3>
+<table>
+<tr><th>어디에</th><th>무엇을</th></tr>
+<tr><td><code>THIRD_PARTY_NOTICES.md</code> (또는 <code>NOTICE</code>)</td><td>orca의 LICENSE 전문을 그대로 넣어요. "Copyright (c) 2026 Lovecast Inc." 줄과 허가 문구, 보증 부인 문구까지요. 참고한 커밋 <code>19f0a42</code>도 적어요.</td></tr>
+<tr><td>번역해 온 파일 머리말</td><td><code># Portions adapted from stablyai/orca (MIT), src/shared/bots/bot-items.ts @ 19f0a42. See THIRD_PARTY_NOTICES.md.</code></td></tr>
+<tr><td>프롬프트, 문서 문구</td><td>preamble이나 bots.md를 옮기거나 다듬어 쓰면 그 파일에도 같은 머리말을 달아요. 문구도 저작물이라 MIT 고지 대상이에요.</td></tr>
+<tr><td>README</td><td>"pepo는 stablyai/orca(MIT)의 설계를 참고했다"는 감사 문구와 링크를 넣어요.</td></tr>
+<tr><td>하지 말 것</td><td>"Orca" 이름, 로고, orca.dev 도메인을 제품명이나 브랜딩으로 쓰지 않기. MIT는 상표를 허락하지 않아요. 공식 orca와 헷갈리게 만들지 않기.</td></tr>
+<tr><td>pepo 자체 라이선스</td><td>자유롭게 고를 수 있어요. 다만 MIT로 두면 고지 관리가 가장 단순해요.</td></tr>
+</table>
+
+<h2 id="roadmap">로드맵</h2>
+<div class="callout bad"><b>폐기된 일정:</b> 아래 주 단위 기간은 AI 이전 속도로 잡은 것이에요. <a href="04-revised-plan.html#roadmap">04의 하루 일정으로 대체</a>했어요. 단계 순서와 "쓸 만함" 기준만 참고하세요.</div>
+<p class="note">기간은 혼자 저녁, 주말에 작업한다고 가정한 대략적인 <span class="tag guess">추정</span>이에요. 순서가 기간보다 중요해요.</p>
+<pre class="mermaid">
+gantt
+  title pepo 단계별 로드맵 (추정)
+  dateFormat YYYY-MM-DD
+  axisFormat %m/%d
+  section 0. 위험 검증
+  PTY attach/detach 시제품        :s1, 2026-12-14, 4d
+  Claude 훅 수신, 상태 표           :s2, after s1, 2d
+  Agent SDK 봇 세션 1개             :s3, after s2, 3d
+  section 1. MVP (쓸 만함)
+  데몬, 소켓 RPC, SQLite            :m1, after s3, 5d
+  worktree 생성 / 정리              :m2, after m1, 4d
+  병렬 에이전트, 상태, 알림         :m3, after m2, 6d
+  diff 보기                          :m4, after m3, 4d
+  로컬 봇 (채팅, 아이템, ask, 워커) :crit, m5, after m4, 10d
+  section 2. 봇 바깥 연결
+  자동화 (rrule / cron)              :b1, after m5, 5d
+  Slack Socket Mode + who-can-ask   :crit, b2, after b1, 8d
+  Telegram, needs-you DM            :b3, after b2, 4d
+  봇 그룹 방                         :b4, after b3, 6d
+  section 3. 넓히기
+  GitHub / Linear 폴링 커넥터       :c1, after b4, 8d
+  diff 줄 코멘트 → 에이전트          :c2, after c1, 4d
+  Codex 지원, Look around, Tidy up  :c3, after c2, 8d
+  배포 (uv tool, brew)               :c4, after c3, 3d
+</pre>
+<div class="grid g2">
+<div class="card pick-col"><h3 style="margin-top:0">1단계가 끝났을 때 "쓸 만하다"의 기준</h3>
+<ol>
+<li><code>pepo</code>로 저장소를 고르고 worktree 3개를 만들어 Claude Code 3개를 동시에 돌릴 수 있다.</li>
+<li>목록에서 각 에이전트의 working / needs you / done이 <b>훅 기준으로 2초 안에</b> 바뀌고, done과 needs you에서 OS 알림이 뜬다.</li>
+<li>Enter로 붙고 Ctrl+] 두 번으로 떨어질 수 있다. TUI 창을 닫았다가 다시 열어도 에이전트가 살아 있다.</li>
+<li>worktree의 diff를 보고, 다 끝난 worktree를 한 번에 정리할 수 있다.</li>
+<li>봇 하나를 만들어 대화하면, 봇이 아이템을 만들고 워커를 새 worktree에 띄우고, needs you 질문을 하면 내가 TUI에서 답할 수 있다.</li>
+<li>내가 일주일 동안 tmux나 orca 대신 이걸 매일 쓴다.</li>
+</ol></div>
+<div class="card"><h3 style="margin-top:0">0단계에서 먼저 확인할 위험</h3>
+<ul>
+<li><b>attach 품질:</b> Claude Code 화면이 다시 붙을 때 깨지지 않는가(SIGWINCH 재그리기로 충분한가).</li>
+<li><b>훅 신뢰도:</b> Claude Code 훅만으로 waiting / done을 놓치지 않는가.</li>
+<li><b>봇 엔진:</b> Python Claude Agent SDK에서 권한 요청을 가로채 TUI로 넘길 수 있는가.</li>
+<li><b>Textual suspend:</b> 데몬 스트림과 raw 모드 전환이 매끄러운가.</li>
+</ul>
+<p>넷 중 하나라도 막히면 언어나 화면 방식을 다시 논의해요.</p></div>
+</div>
+
+</main></body></html>

@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Fake `gh` for tests: no token, no network beyond 127.0.0.1. Implements the subset of
+`gh api` that pepo's GitHub connector uses, by forwarding to the fake GitHub HTTP server at env
+PEPO_FAKE_GH_URL (tests/fakes/github.py):
+
+    fake-gh api [-X METHOD] ENDPOINT [-f key=value]... [-F key=value]... [-H 'K: V']... [--paginate]
+
+Like gh: the method is POST when fields are given and -X is absent; GET fields become query
+parameters; --paginate follows Link rel="next" and prints each page's JSON one after another;
+a 4xx/5xx prints the JSON body to stdout and "gh: <message> (HTTP <code>)" to stderr, exit 1.
+Only the standard library, so any python3 runs it.
+"""
+
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+def typed(value):
+    if value in ("true", "false"):
+        return value == "true"
+    if value == "null":
+        return None
+    if re.fullmatch(r"-?\d+", value):
+        return int(value)
+    return value
+
+
+def parse(argv):
+    if not argv or argv[0] != "api":
+        sys.stderr.write("fake-gh: only `gh api` is implemented\n")
+        sys.exit(2)
+    method = None
+    endpoint = None
+    fields = {}
+    headers = {}
+    paginate = False
+    i = 1
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-X", "--method"):
+            method = argv[i + 1].upper()
+            i += 2
+        elif a in ("-f", "--raw-field", "-F", "--field"):
+            k, _, v = argv[i + 1].partition("=")
+            fields[k] = v if a in ("-f", "--raw-field") else typed(v)
+            i += 2
+        elif a in ("-H", "--header"):
+            k, _, v = argv[i + 1].partition(":")
+            headers[k.strip()] = v.strip()
+            i += 2
+        elif a == "--paginate":
+            paginate = True
+            i += 1
+        elif a.startswith("-"):
+            sys.stderr.write(f"fake-gh: unknown flag {a}\n")
+            sys.exit(2)
+        else:
+            endpoint = a
+            i += 1
+    if endpoint is None:
+        sys.stderr.write("fake-gh: no endpoint\n")
+        sys.exit(2)
+    if method is None:
+        method = "POST" if fields else "GET"
+    return method, endpoint, fields, headers, paginate
+
+
+def main():
+    base = os.environ.get("PEPO_FAKE_GH_URL")
+    if not base:
+        sys.stderr.write("To get started with GitHub CLI, please run:  gh auth login\n")
+        sys.exit(4)
+    method, endpoint, fields, headers, paginate = parse(sys.argv[1:])
+    if "://" in endpoint:
+        endpoint = urllib.parse.urlsplit(endpoint)._replace(scheme="", netloc="").geturl()
+    url = base.rstrip("/") + "/" + endpoint.lstrip("/")
+    data = None
+    if fields and method == "GET":
+        sep = "&" if "?" in url else "?"
+        url += sep + urllib.parse.urlencode({k: str(v) for k, v in fields.items()})
+    elif fields:
+        data = json.dumps(fields).encode()
+        headers["Content-Type"] = "application/json"
+    while url:
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as res:
+                body = res.read().decode()
+                link = res.headers.get("Link") or ""
+        except urllib.error.HTTPError as e:
+            body = e.read().decode()
+            sys.stdout.write(body)
+            try:
+                message = json.loads(body).get("message", "")
+            except ValueError:
+                message = body
+            sys.stderr.write(f"gh: {message} (HTTP {e.code})\n")
+            sys.exit(1)
+        except urllib.error.URLError as e:
+            sys.stderr.write(f"error connecting to {base}: {e.reason}\n")
+            sys.exit(1)
+        sys.stdout.write(body)
+        m = re.search(r'<([^>]+)>;\s*rel="next"', link)
+        url = m.group(1) if (paginate and m) else None
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    main()

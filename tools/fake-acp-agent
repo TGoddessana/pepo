@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""Fake ACP agent for tests: no tokens, no network. It speaks the Agent Client Protocol
+(JSON-RPC 2.0 over stdio, protocol version 1) the way pepo's AcpClient uses it:
+
+  initialize, session/new, session/load, session/set_mode, session/set_model, session/prompt,
+  the session/cancel notification, session/update notifications and session/request_permission.
+
+The last text block of a prompt is a script, one directive per line (the language of
+pepo.chat.fake):
+
+  !say <text>          an agent message, sent as two chunks
+  !think <text>        an agent thought
+  !bash <command>      a tool call of kind execute. Asks first (session/request_permission with
+                       Allow / Always allow / Reject) unless the session mode is "yolo" or the
+                       command was always-allowed; on allow it really runs the command with
+                       /bin/sh in the session's cwd and reports the output
+  !edit <path>|<text>  a tool call of kind edit that writes <text> to <path>; asks first unless
+                       the mode is "edits" or "yolo"
+  !choose <t>|<a>|<b>  a permission request whose options are choices a, b ... (two ways to say
+                       yes), answered by name
+  !plan <a>|<b>        a plan update with entries a, b ...
+  !context             says how many prompt blocks came and what the first one was
+  !mode                says the current session mode and model
+  !sleep <seconds>     wait
+  !fail <message>      the prompt request fails with a JSON-RPC error
+  !refuse              stopReason "refusal"
+  !exit                the process dies in the middle of the turn
+  !raw <json>          a session/update with exactly this update object (an agent's own additions:
+                       Grok's subagent_spawned, a tool_call with Droid's or OpenCode's fields ...)
+  !notify <m> <json>   a notification of method <m> with these params ("$SID" is the session id)
+  !error <c>|<m>|<j>   the prompt request fails with code <c>, message <m> and data <j>
+  !pid                 says the process id (two chats on one shared process say the same)
+
+One process serves any number of sessions (session/new each); requests name theirs. With
+`--version` it prints FAKE_ACP_VERSION (default "fake-acp-agent 1.0.0") and exits. The `_meta` of
+session/new goes to the probe as "session_meta", and its cwd as "session_cwd".
+
+A prompt with no directive line gets "echo: <text>". Sessions are kept in $FAKE_ACP_HOME (default
+$PEPO_HOME/fake-acp) so session/load works across processes; a load replays one user and one agent
+message, as real agents do. FAKE_ACP_AUTH=required makes session/new answer auth_required.
+FAKE_ACP_NO_LOAD=1 hides the loadSession capability. With FAKE_ACP_PROBE=<file> the argv, a few
+environment variables and the initialize parameters are written there.
+"""
+
+import asyncio
+import json
+import os
+import sys
+import uuid
+
+MODES = [
+    {"id": "ask", "name": "Ask"},
+    {"id": "edits", "name": "Accept edits"},
+    {"id": "yolo", "name": "Full access"},
+]
+MODELS = [{"modelId": "fake-1", "name": "Fake 1"}, {"modelId": "fake-2", "name": "Fake 2"}]
+DIRECTIVES = ("say", "think", "bash", "edit", "choose", "plan", "context", "mode", "sleep", "fail", "refuse", "exit", "raw", "notify", "error", "pid")
+
+
+def home():
+    base = os.environ.get("FAKE_ACP_HOME")
+    if not base:
+        base = os.path.join(os.environ.get("PEPO_HOME") or "/tmp", "fake-acp")
+    os.makedirs(base, exist_ok=True)
+    return base
+
+
+def probe(**data):
+    path = os.environ.get("FAKE_ACP_PROBE")
+    if not path:
+        return
+    try:
+        with open(path) as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        old = {}
+    old.update(data)
+    with open(path, "w") as f:
+        json.dump(old, f)
+
+
+def parse_script(text):
+    steps = []
+    for line in text.splitlines():
+        s = line.strip()
+        if not s.startswith("!"):
+            continue
+        name, _, arg = s[1:].partition(" ")
+        if name in DIRECTIVES:
+            steps.append((name, arg.strip()))
+    return steps or [("echo", text)]
+
+
+class RpcError(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+class Agent:
+    def __init__(self):
+        self.pending = {}
+        self.next_id = 0
+        self.session = None
+        self.sessions = {}
+        self.prompt_task = None
+        self.always = set()
+
+    def write(self, msg):
+        sys.stdout.write(json.dumps({"jsonrpc": "2.0", **msg}) + "\n")
+        sys.stdout.flush()
+
+    def update(self, **update):
+        self.write({"method": "session/update", "params": {"sessionId": self.session["id"], "update": update}})
+
+    async def ask(self, method, params):
+        self.next_id += 1
+        rid = self.next_id
+        fut = asyncio.get_running_loop().create_future()
+        self.pending[rid] = fut
+        self.write({"id": rid, "method": method, "params": params})
+        try:
+            return await fut
+        finally:
+            self.pending.pop(rid, None)
+
+    def file(self, sid):
+        return os.path.join(home(), f"{sid}.json")
+
+    def save(self):
+        with open(self.file(self.session["id"]), "w") as f:
+            json.dump(self.session, f)
+
+    def session_view(self):
+        return {
+            "modes": {"currentModeId": self.session["mode"], "availableModes": MODES},
+            "models": {"currentModelId": self.session["model"], "availableModels": MODELS},
+        }
+
+    async def handle(self, msg):
+        method, params, rid = msg.get("method"), msg.get("params") or {}, msg.get("id")
+        if method is None:
+            fut = self.pending.get(rid)
+            if fut is not None and not fut.done():
+                fut.set_result(msg.get("result") or {})
+            return
+        if method == "session/cancel":
+            if self.prompt_task is not None and not self.prompt_task.done():
+                self.prompt_task.cancel()
+            return
+        if rid is None:
+            return
+        sid = params.get("sessionId")
+        if sid in self.sessions:
+            self.session = self.sessions[sid]  # one process, many sessions
+        try:
+            result = await self.serve(method, params, rid)
+        except RpcError as e:
+            self.write({"id": rid, "error": {"code": e.code, "message": str(e)}})
+            return
+        if result is not None:
+            self.write({"id": rid, "result": result})
+
+    async def serve(self, method, params, rid):
+        if method == "initialize":
+            probe(
+                argv=sys.argv[1:],
+                init=params,
+                env={k: os.environ.get(k) for k in ("PEPO_CALLER", "FAKE_ACP_EXTRA", "TMUX", "PEPO_SOCKET")},
+            )
+            return {
+                "protocolVersion": int(os.environ.get("FAKE_ACP_PROTOCOL", "1")),
+                "agentCapabilities": {"loadSession": os.environ.get("FAKE_ACP_NO_LOAD") != "1"},
+                "agentInfo": {"name": "fake-acp", "version": "1.0.0"},
+                "authMethods": [],
+            }
+        if method == "session/new":
+            if os.environ.get("FAKE_ACP_AUTH") == "required":
+                raise RpcError(-32000, "Authentication required")
+            self.session = {"id": str(uuid.uuid4()), "cwd": params.get("cwd"), "mode": "ask", "model": "fake-1", "turns": 0}
+            self.sessions[self.session["id"]] = self.session
+            probe(session_meta=params.get("_meta"), session_cwd=params.get("cwd"))
+            self.save()
+            return {"sessionId": self.session["id"], **self.session_view()}
+        if method == "session/load":
+            try:
+                with open(self.file(params.get("sessionId"))) as f:
+                    self.session = json.load(f)
+            except (OSError, ValueError):
+                raise RpcError(-32002, f"session not found: {params.get('sessionId')}") from None
+            self.sessions[self.session["id"]] = self.session
+            self.update(sessionUpdate="user_message_chunk", content={"type": "text", "text": "earlier question"})
+            self.update(sessionUpdate="agent_message_chunk", content={"type": "text", "text": "earlier answer"})
+            return self.session_view()
+        if method == "session/set_mode":
+            if params.get("modeId") not in [m["id"] for m in MODES]:
+                raise RpcError(-32602, f"unknown mode {params.get('modeId')}")
+            self.session["mode"] = params["modeId"]
+            self.save()
+            return {}
+        if method == "session/set_model":
+            if params.get("modelId") not in [m["modelId"] for m in MODELS]:
+                raise RpcError(-32602, f"unknown model {params.get('modelId')}")
+            self.session["model"] = params["modelId"]
+            self.save()
+            return {}
+        if method == "session/prompt":
+            self.prompt_task = asyncio.get_running_loop().create_task(self.prompt(rid, params.get("prompt") or []))
+            return None
+        raise RpcError(-32601, f"unknown method {method}")
+
+    def say(self, text):
+        half = max(1, len(text) // 2)
+        for part in (text[:half], text[half:]):
+            if part:
+                self.update(sessionUpdate="agent_message_chunk", content={"type": "text", "text": part})
+
+    async def prompt(self, rid, blocks):
+        texts = [b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"]
+        script = texts[-1] if texts else ""
+        self.session["turns"] += 1
+        self.save()
+        try:
+            for name, arg in parse_script(script):
+                if name == "echo":
+                    self.say(f"echo: {arg}")
+                elif name == "say":
+                    self.say(arg)
+                elif name == "think":
+                    self.update(sessionUpdate="agent_thought_chunk", content={"type": "text", "text": arg})
+                elif name == "context":
+                    self.say(f"blocks: {len(texts)}; first: {texts[0] if texts else ''}")
+                elif name == "mode":
+                    self.say(f"mode: {self.session['mode']}; model: {self.session['model']}; turns: {self.session['turns']}")
+                elif name == "plan":
+                    entries = [{"content": p.strip(), "priority": "medium", "status": "pending"} for p in arg.split("|")]
+                    self.update(sessionUpdate="plan", entries=entries)
+                elif name == "sleep":
+                    await asyncio.sleep(float(arg or 1))
+                elif name == "fail":
+                    self.write({"id": rid, "error": {"code": -32603, "message": arg or "failed"}})
+                    return
+                elif name == "raw":
+                    self.update(**json.loads(arg))
+                elif name == "notify":
+                    method, _, body = arg.partition(" ")
+                    self.write({"method": method, "params": json.loads(body.replace("$SID", self.session["id"]))})
+                elif name == "error":
+                    code, _, rest = arg.partition("|")
+                    message, _, data = rest.partition("|")
+                    error = {"code": int(code), "message": message}
+                    if data.strip():
+                        error["data"] = json.loads(data)
+                    self.write({"id": rid, "error": error})
+                    return
+                elif name == "pid":
+                    self.say(f"pid: {os.getpid()}")
+                elif name == "refuse":
+                    self.write({"id": rid, "result": {"stopReason": "refusal"}})
+                    return
+                elif name == "exit":
+                    os._exit(3)
+                elif name == "choose":
+                    title, *names = [p.strip() for p in arg.split("|")]
+                    tid = f"call-{uuid.uuid4().hex[:8]}"
+                    res = await self.ask(
+                        "session/request_permission",
+                        {
+                            "sessionId": self.session["id"],
+                            "toolCall": {"toolCallId": tid, "title": title, "kind": "switch_mode"},
+                            "options": [{"optionId": f"opt-{i}", "name": n, "kind": "allow_once"} for i, n in enumerate(names)],
+                        },
+                    )
+                    out = res.get("outcome") or {}
+                    if out.get("outcome") != "selected":
+                        self.say("chose: nothing")
+                    else:
+                        self.say(f"chose: {names[int(str(out.get('optionId')).split('-')[1])]}")
+                elif name == "bash":
+                    await self.bash(arg)
+                elif name == "edit":
+                    await self.edit(arg)
+            self.write({"id": rid, "result": {"stopReason": "end_turn"}})
+        except asyncio.CancelledError:
+            self.write({"id": rid, "result": {"stopReason": "cancelled"}})
+
+    async def permit(self, tid, title, kind, raw, key=None, content=None):
+        """True when the tool may run."""
+        if key is not None and key in self.always:
+            return True
+        call = {"toolCallId": tid, "title": title, "kind": kind, "rawInput": raw}
+        if content:
+            call["content"] = content
+        res = await self.ask(
+            "session/request_permission",
+            {
+                "sessionId": self.session["id"],
+                "toolCall": call,
+                "options": [
+                    {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+                    {"optionId": "always", "name": "Always allow", "kind": "allow_always"},
+                    {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
+                ],
+            },
+        )
+        out = res.get("outcome") or {}
+        if out.get("outcome") != "selected":
+            raise asyncio.CancelledError
+        if out.get("optionId") == "always" and key is not None:
+            self.always.add(key)
+        return out.get("optionId") in ("allow", "always")
+
+    async def bash(self, command):
+        tid = f"call-{uuid.uuid4().hex[:8]}"
+        raw = {"command": command}
+        self.update(sessionUpdate="tool_call", toolCallId=tid, title=command, kind="execute", status="pending", rawInput=raw)
+        if self.session["mode"] != "yolo" and not await self.permit(tid, command, "execute", raw, key=command):
+            self.update(sessionUpdate="tool_call_update", toolCallId=tid, status="failed", content=[{"type": "content", "content": {"type": "text", "text": "rejected"}}])
+            return
+        self.update(sessionUpdate="tool_call_update", toolCallId=tid, status="in_progress")
+        proc = await asyncio.create_subprocess_shell(
+            command,
+            cwd=self.session.get("cwd") or os.getcwd(),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            env={**os.environ, "PATH": os.path.dirname(sys.executable) + os.pathsep + os.environ.get("PATH", "")},
+        )
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), 60)
+        except asyncio.CancelledError:
+            proc.kill()
+            raise
+        self.update(
+            sessionUpdate="tool_call_update",
+            toolCallId=tid,
+            status="completed" if proc.returncode == 0 else "failed",
+            content=[{"type": "content", "content": {"type": "text", "text": out.decode(errors="replace")}}],
+        )
+
+    async def edit(self, arg):
+        path, _, text = arg.partition("|")
+        path = path.strip()
+        full = path if os.path.isabs(path) else os.path.join(self.session.get("cwd") or os.getcwd(), path)
+        tid = f"call-{uuid.uuid4().hex[:8]}"
+        content = [{"type": "diff", "path": full, "oldText": None, "newText": text}]
+        self.update(
+            sessionUpdate="tool_call",
+            toolCallId=tid,
+            title=f"Write {path}",
+            kind="edit",
+            status="pending",
+            content=content,
+            locations=[{"path": full}],
+        )
+        if self.session["mode"] not in ("edits", "yolo") and not await self.permit(tid, f"Write {path}", "edit", {}, content=content):
+            self.update(sessionUpdate="tool_call_update", toolCallId=tid, status="failed")
+            return
+        with open(full, "w") as f:
+            f.write(text)
+        self.update(sessionUpdate="tool_call_update", toolCallId=tid, status="completed")
+
+
+async def main():
+    if "--version" in sys.argv[1:]:
+        sys.stdout.write(os.environ.get("FAKE_ACP_VERSION", "fake-acp-agent 1.0.0") + "\n")
+        return 0
+    sys.stdout.write("fake-acp-agent ready (this banner line is not JSON)\n")
+    sys.stdout.flush()
+    agent = Agent()
+    loop = asyncio.get_running_loop()
+    reader = asyncio.StreamReader(limit=2**26)
+    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
+    tasks = set()
+    while True:
+        line = await reader.readline()
+        if not line:
+            break
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        task = loop.create_task(agent.handle(msg))
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(asyncio.run(main()))
+    except (KeyboardInterrupt, BrokenPipeError):
+        sys.exit(0)

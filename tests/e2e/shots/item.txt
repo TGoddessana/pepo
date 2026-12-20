@@ -1,0 +1,50 @@
+ pepo                                                                                                                                                                              ● 2 need you   17:43
+                                  1 scout needs you · #2 Which bran…                                                                                                Home   Source Control   Checks
+ BOTS                         2                                                                                                                                     Ports   Explorer
+▌ ? scout                         #2 Hotfix branch                                                                                                    scout · v3
+   ○ Home Chat                                                                                                                                                     2 need you · 1 in progress
+   ○ # release-room (room)        ○ Planned  ● In progress  ~ Waiting  ? Needs you  ✓ Done
+ ○ nova                     now                                                                                                                                    NEEDS YOU                          2
+                                                                                                                                                                   ? #2 Which branch should the ho… now
+ GROUPS                       1                                                                                                                                    ! Fake Agent needs permission for B…
+ # release-room          2 bots     scout needs you · item 2 · question 1 of 1
+                                                                                                                                                                   IN PROGRESS                        1
+ PROJECTS                     1     Which branch should the hotfix target?                                                                                         ● #1 Fix checkout total rounding now
+ acme-web                    3      release/2.3 shipped Tuesday. main already has the new pricing code.
+ ○ main                     now                                                                                                                                    WAITING                            0
+   /private/var/folders/xf/6fq…      1   release/2.3  recommended
+ ! flaky-cart               1 ?     ⠀⠀⠀⠀⠀⠀only the affected production line                                                                                        SUGGESTIONS                        0
+   1 terminal                        2   main                                                                                                                      Suggestions arrive later.
+   ! fake · needs permissi… now     ⠀⠀⠀⠀⠀⠀needs the pricing code reverted first
+ ✓ fix-rounding             now      3   both
+   checkout totals off by a ce…     ⠀⠀⠀⠀⠀⠀two PRs, cherry-pick
+   ✓ fake · done            now
+                                     write my own answer
+
+
+                                  1-9 pick   Enter choose   ^S send   A accept recommended   s snooze
+
+                                  ACTIVITY
+                                  scout  made "Hotfix branch"                                                                                              now
+                                  scout  release/2.3 shipped Tuesday. main already has the new pricing code.
+
+                                  Which branch should the hotfix target?
+                                     - re… now
+                                  scout  Planned → Needs you                                                                                               now
+
+                                   comment for the bot · Enter send
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ^K  search    ^N  new workspace    Enter  open    ^L  panel    ?  help                                                                                                         ! 2 need you  ○ daemon

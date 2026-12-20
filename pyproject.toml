@@ -1,0 +1,120 @@
+[project]
+name = "pepo"
+version = "0.1.0"
+description = "Run coding agents side by side in git worktrees, from one terminal app: bots, orchestration, chat and review. Inspired by stablyai/orca."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "tgoddessana" }]
+keywords = [
+    "ai",
+    "agents",
+    "coding-agent",
+    "claude-code",
+    "codex",
+    "orchestrator",
+    "git-worktree",
+    "tui",
+    "terminal",
+    "textual",
+    "tmux",
+    "orca",
+]
+# Python versions: the test suite runs on 3.12, 3.13 and 3.14 (CI matrix, docs/INSTALL.md).
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Console :: Curses",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development",
+    "Topic :: Software Development :: Version Control :: Git",
+    "Topic :: Terminals",
+    "Typing :: Typed",
+]
+dependencies = [
+    "aiohttp==3.14.5",
+    "claude-agent-sdk==0.2.190",
+    "pydantic==2.14.4",
+    "pyte==0.8.2",
+    "python-dateutil==2.9.0.post0",
+    "pyyaml==6.0.4",
+    "textual==8.2.8",
+    # Intel Macs only. cryptography comes in through claude-agent-sdk -> mcp -> pyjwt[crypto], and
+    # since 49.0.0 it ships no macOS x86_64 wheel: without this line an Intel Mac would need a Rust
+    # toolchain to install pepo. 48.0.1 is the last release with a universal2 wheel.
+    "cryptography==48.0.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+
+[project.urls]
+Homepage = "https://github.com/TGoddessana/pepo"
+Repository = "https://github.com/TGoddessana/pepo"
+Issues = "https://github.com/TGoddessana/pepo/issues"
+Changelog = "https://github.com/TGoddessana/pepo/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/TGoddessana/pepo/blob/main/docs/INSTALL.md"
+
+[project.scripts]
+pepo = "pepo.cli.main:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["tmp", "spikes"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+# The wheel is everything under src/pepo (code, SQL migrations, i18n JSON, theme.tcss, bundled
+# skills, bot templates): scripts/check_wheel.py compares it with the source tree. The source
+# distribution also carries the tests and what they need, so a packager can run them.
+[tool.uv.build-backend]
+source-include = [
+    "tests/**",
+    "tools/**",
+    "scripts/**",
+    "packaging/**",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "docs/INSTALL.md",
+    "docs/RELEASING.md",
+    "uv.lock",
+]
+source-exclude = ["**/__pycache__/**", "**/*.pyc", "tests/**/snapshot_report.html"]
+
+# For the locked development environment only (uv.lock). The Intel Mac line in
+# [project.dependencies] alone would make uv pick the old cryptography for every platform, since
+# one version that fits all is what its resolver prefers. Two overrides split it: the old wheel on
+# Intel Macs, the current release everywhere else.
+[tool.uv]
+override-dependencies = [
+    "cryptography==48.0.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "cryptography>=51.0.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
+
+[dependency-groups]
+dev = [
+    "pexpect==4.9.0",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
+    "pytest-textual-snapshot==1.0.0",
+    "ruff==0.17.6",
+    "textual-dev==1.8.0",
+]
