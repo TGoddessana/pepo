@@ -3,6 +3,7 @@ last, for every bot in one call. Also the display of turns pepo starts itself.""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -51,6 +52,7 @@ def set_chat_status(d, chat_session_id, status):
 async def test_every_bot_in_list_order_and_resting_by_default(v26):
     d = v26
     await make_bot(d, "scout")
+    await asyncio.sleep(0.01)  # the list is by created_at (ms), then name: two in one ms swap
     await make_bot(d, "mina")
     res = await d.invoke("bot.overview", {})
     assert [b.name for b in res.bots] == ["scout", "mina"] and res.at > 0

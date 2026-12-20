@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pepo.tui import fake_bots
 from pepo.tui.widgets.bot_home_board import BotCard
+from tests.chat.conftest import wait_until
 from tests.tui.test_bots_home import app_ready, make_app
 
 
@@ -24,10 +25,12 @@ async def test_focus_leaves_the_board_when_a_tab_hides_it():
         await pilot.pause()
         await app.save_layout(lambda v: add_view_tab(v, OpenView("bot-chat", "chat-x", title="x")))
         await app.apply_changes({LAYOUT})
-        await pilot.pause(0.3)
-        assert area.switcher.current != "tabs-board"
+        # the layout change reaches the screen a little later on a slow machine: wait for it
+        await wait_until(lambda: area.switcher.current != "tabs-board")
         assert area.board is not None
-        assert area.board not in app.focused.ancestors_with_self
+        await wait_until(
+            lambda: app.focused is None or area.board not in app.focused.ancestors_with_self
+        )
         await pilot.press("a", "d")
         await pilot.pause(0.2)
         assert not [c for c in client.calls if c[0] == "chat.permission.respond"]

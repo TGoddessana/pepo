@@ -240,11 +240,12 @@ class ActionRow(SettingRow):
         self.on_press = on_press
         self.on_show = on_show
         self.busy = False
+        self._state: str | Text = ""
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="r-line"):
             yield Static(Text(self.title, style="bold"), classes="r-title")
-            yield Static("", classes="a-state")
+            yield Static(self._state, classes="a-state")
             for name, label in self.buttons:
                 yield FormButton(label, id=f"b-{name}", classes=f"a-btn b-{name}")
         if self.description:
@@ -256,7 +257,11 @@ class ActionRow(SettingRow):
             self.on_show(settings)
 
     def state(self, text: str | Text) -> None:
-        self.query_one(".a-state", Static).update(text)
+        # a row that was just mounted has not composed its children yet (a slow machine shows
+        # this): keep the word, and compose() puts it on screen
+        self._state = text
+        for label in self.query(".a-state").results(Static):
+            label.update(text)
 
     def error(self, error: BaseException | str | None) -> None:
         line = self.query_one(".r-error", Static)

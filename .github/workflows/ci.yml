@@ -65,14 +65,18 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - name: Install tmux (the e2e and key tests drive a private tmux server; without it they skip)
+      # the e2e and key tests drive a private tmux server (without it they skip) and need a current
+      # one: Ubuntu 24.04's apt tmux 3.4 has no extended-keys-format, so use Homebrew's everywhere
+      - name: Install tmux
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq tmux
+            BREW=/home/linuxbrew/.linuxbrew/bin/brew
           else
-            brew install tmux
+            BREW=brew
           fi
-          tmux -V
+          "$BREW" install tmux
+          echo "$("$BREW" --prefix)/bin" >> "$GITHUB_PATH"
+          "$("$BREW" --prefix)/bin/tmux" -V
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: ${{ matrix.python }}

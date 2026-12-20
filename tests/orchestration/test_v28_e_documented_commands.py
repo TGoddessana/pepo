@@ -163,8 +163,9 @@ def _parse(parser: argparse.ArgumentParser, words: list[str], example: str) -> N
         return
     except NotParsed as e:
         # a placeholder for one of a few fixed values: `--offer <service>`, `pepo <command>`
+        # (newer Pythons quote the choices: choose from 'rpc', ...)
         m = re.match(
-            rf"argument ([-<\w>]+): invalid choice: '{SAMPLE}' \(choose from (\w+)", str(e)
+            rf"argument ([-<\w>]+): invalid choice: '{SAMPLE}' \(choose from '?(\w+)", str(e)
         )
         if m is None:
             raise

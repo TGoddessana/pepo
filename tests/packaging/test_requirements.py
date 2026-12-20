@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -136,7 +137,8 @@ def test_doctor_without_git_or_agents_says_so_and_exits_1(tmp_path):
     assert r.returncode == 1, r.stdout + r.stderr
     out = r.stdout
     assert "Requirements" in out and "error git" in out and "not found" in out
-    assert "warn  agent CLI  none on your PATH" in out
+    # the name column is as wide as the longest row, and Linux has longer rows (notifications)
+    assert re.search(r"warn  agent CLI +none on your PATH", out)
     assert "fix: Claude Code: " in out and "fix: Codex: " in out
     assert out.splitlines()[0].startswith("pepo ") and " Python " in out.splitlines()[0]
     r = subprocess.run(

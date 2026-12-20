@@ -208,8 +208,12 @@ class AccountsSection(SectionBody):
             self.query_one("#ac-local", Static).update(Text("\n".join(lines)))
         for p in state["providers"]:
             provider, name = p["provider"], p["name"]
-            if not self.is_attached or not self.query(f"#ac-list-{provider}"):
-                continue
+            if (
+                not self.is_attached
+                or not self.query(f"#ac-list-{provider}")
+                or not self.query(f"#ac-warn-{provider}")
+            ):
+                continue  # the page is still being built: the next reload draws it
             warn = self.query_one(f"#ac-warn-{provider}", Static)
             words = [t("accounts.env_override", var=v, provider=name) for v in p["env_overrides"]]
             words += [

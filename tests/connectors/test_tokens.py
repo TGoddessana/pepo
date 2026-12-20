@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 
 import pytest
 
@@ -120,8 +121,12 @@ def test_backend_selection(tmp_path, monkeypatch):
     assert isinstance(make_token_store(paths), FileTokenStore)
     assert make_token_store(paths).path == paths.secrets / "tokens.json"
     monkeypatch.setenv("PEPO_TOKEN_STORE", "keychain")
-    ks = make_token_store(paths)
-    assert isinstance(ks, KeychainTokenStore) and ks.service == "pepo:" + str(paths.home)
+    if sys.platform == "darwin":
+        ks = make_token_store(paths)
+        assert isinstance(ks, KeychainTokenStore) and ks.service == "pepo:" + str(paths.home)
+    else:  # asking for the keychain where there is none is an error, not a silent fallback
+        with pytest.raises(TokenStoreError, match="does not work on this system"):
+            make_token_store(paths)
     monkeypatch.delenv("PEPO_TOKEN_STORE")
     import pepo.connectors.tokens as tokens_mod
 
