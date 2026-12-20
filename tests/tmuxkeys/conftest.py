@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,13 @@ def wait_for(pred, timeout: float = 10.0, step: float = 0.02, what: str = ""):
     raise AssertionError(f"timed out waiting for {what or pred} (last={last!r})")
 
 
+def tmux_version() -> tuple[int, int]:
+    """(major, minor) of the tmux on PATH: `tmux 3.8a` is (3, 8); `tmux next-3.9` is (3, 9)."""
+    out = subprocess.run(["tmux", "-V"], capture_output=True, text=True).stdout
+    m = re.search(r"(\d+)\.(\d+)", out)
+    return (int(m[1]), int(m[2])) if m else (0, 0)
+
+
 class OuterClient:
     """`tmux attach` in a PTY we own: the outer terminal. A thread keeps reading its output."""
 
@@ -55,16 +63,48 @@ class OuterClient:
         )
         self.out = bytearray()
         self._stop = False
+        self._size = (rows, cols)
+        self._answered: dict[bytes, int] = {}
+        # tmux 3.8 asks its questions again after the first answers (and asks more of them), and
+        # holds a lone ESC ~500 ms while any is unanswered ("increasing delay (active query)"):
+        # from 3.8 on the pump answers every question as it arrives
+        self._live = tmux_version() >= (3, 8)
         self._t = threading.Thread(target=self._pump, daemon=True)
         self._t.start()
         # answer tmux's start-up queries (DA1, DA2, XTVERSION, OSC 10/11) like a terminal does:
         # while they are unanswered tmux holds a lone ESC ~500 ms (measured), after them
         # escape-time applies
         wait_for(lambda: b"\x1b[c" in self.out, what="tmux DA query")
-        self.send(
-            b"\x1b[?62;22c\x1b[>1;10;0c\x1bP>|fake-outer 1.0\x1b\\"
-            b"\x1b]10;rgb:ffff/ffff/ffff\x1b\\\x1b]11;rgb:0000/0000/0000\x1b\\"
-        )
+        if self._live:
+            time.sleep(0.3)  # the pump answers; let the second round of questions settle too
+        else:
+            self.send(
+                b"\x1b[?62;22c\x1b[>1;10;0c\x1bP>|fake-outer 1.0\x1b\\"
+                b"\x1b]10;rgb:ffff/ffff/ffff\x1b\\\x1b]11;rgb:0000/0000/0000\x1b\\"
+            )
+
+    def _answers(self) -> dict[bytes, bytes]:
+        """Query -> what a terminal answers. A terminal that is 160 columns by 40 rows."""
+        rows, cols = self._size
+        return {
+            b"\x1b[c": b"\x1b[?62;22c",
+            b"\x1b[>c": b"\x1b[>1;10;0c",
+            b"\x1b[>q": b"\x1bP>|fake-outer 1.0\x1b\\",
+            b"\x1b]10;?\x1b\\": b"\x1b]10;rgb:ffff/ffff/ffff\x1b\\",
+            b"\x1b]11;?\x1b\\": b"\x1b]11;rgb:0000/0000/0000\x1b\\",
+            b"\x1b[?996n": b"\x1b[?997;1n",  # colour scheme: dark
+            b"\x1b[?2026$p": b"\x1b[?2026;2$y",  # synchronized output: supported, off
+            b"\x1b[18t": f"\x1b[8;{rows};{cols}t".encode(),  # text area, cells
+            b"\x1b[14t": f"\x1b[4;{rows * 16};{cols * 8}t".encode(),  # text area, pixels
+        }
+
+    def _answer_new_queries(self) -> None:
+        asked = bytes(self.out)
+        for query, answer in self._answers().items():
+            new = asked.count(query) - self._answered.get(query, 0)
+            if new > 0:
+                self._answered[query] = self._answered.get(query, 0) + new
+                self.proc.send(answer * new)
 
     def _pump(self) -> None:
         import pexpect
@@ -72,6 +112,8 @@ class OuterClient:
         while not self._stop:
             try:
                 self.out += self.proc.read_nonblocking(65536, timeout=0.05)
+                if self._live:
+                    self._answer_new_queries()
             except pexpect.TIMEOUT:
                 continue
             except (pexpect.EOF, OSError):
