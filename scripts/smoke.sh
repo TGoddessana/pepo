@@ -79,7 +79,7 @@ mkdir -p "$REPO"
 "$PEPO" worktree create --project "$REPO" --name smoke-one --no-setup >"$ROOT/worktree.json" ||
     fail "worktree create"
 WT_PATH=$(json_field path <"$ROOT/worktree.json")
-[ -n "$WT_PATH" ] && [ -d "$WT_PATH" ] || fail "the worktree folder was not created"
+if [ -z "$WT_PATH" ] || [ ! -d "$WT_PATH" ]; then fail "the worktree folder was not created"; fi
 git -C "$WT_PATH" rev-parse --abbrev-ref HEAD | grep -q smoke-one || fail "worktree branch"
 
 step "terminal create, send, snapshot"

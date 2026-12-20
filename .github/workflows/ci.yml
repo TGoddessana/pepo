@@ -106,13 +106,18 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+      # These tests need a current tmux (extended-keys-format, regional-indicator widths).
+      # Ubuntu 24.04's apt package is 3.4, too old, so both systems use Homebrew's.
       - name: Install tmux
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq tmux
+            BREW=/home/linuxbrew/.linuxbrew/bin/brew
           else
-            brew install tmux
+            BREW=brew
           fi
+          "$BREW" install tmux
+          echo "$("$BREW" --prefix)/bin" >> "$GITHUB_PATH"
+      - run: tmux -V
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
           python-version: "3.13"
@@ -174,6 +179,11 @@ jobs:
       - run: pepo doctor
       - run: sh scripts/smoke.sh pepo
       - name: pipx install of the same wheel
+        # the Ubuntu runner image keeps pipx state under /opt, which this job may not write:
+        # point pipx at private folders (as pipx's CI troubleshooting page says)
+        env:
+          PIPX_HOME: ${{ runner.temp }}/pipx-home
+          PIPX_BIN_DIR: ${{ runner.temp }}/pipx-bin
         run: |
           uv python install 3.13
           uvx pipx install --python "$(uv python find 3.13)" --suffix=-pipx "$(ls "$PWD"/dist/pepo-*.whl)"
