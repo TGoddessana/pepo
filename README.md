@@ -65,21 +65,33 @@ pepo          # open the app
 pepo runs on macOS (Apple Silicon and Intel) and Linux (x86_64 and arm64) with Python 3.12, 3.13 or
 3.14. The installer brings a Python if you have none.
 
+With Homebrew (macOS and Linux):
+
+```sh
+brew install TGoddessana/pepo/pepo
+```
+
+Or with one line, on any supported macOS or Linux (Ubuntu and Debian included):
+
 ```sh
 curl -LsSf https://raw.githubusercontent.com/TGoddessana/pepo/main/scripts/install.sh | sh
 ```
 
 The script never uses `sudo` and writes only inside your home directory: it finds or installs
 [uv](https://docs.astral.sh/uv/), installs pepo into its own environment and links `~/.local/bin/pepo`.
-Run it again to upgrade. Read it first if you like: [scripts/install.sh](scripts/install.sh).
+Read it first if you like: [scripts/install.sh](scripts/install.sh).
 
 Other ways, all giving the same `pepo` command:
 
 ```sh
 uv tool install git+https://github.com/TGoddessana/pepo      # uv
 pipx install git+https://github.com/TGoddessana/pepo         # pipx (Python 3.12+)
-brew install TGoddessana/pepo/pepo                           # Homebrew, once the tap has a release
 ```
+
+**Updates.** The app says once when a new version is out. `pepo update` installs it the way pepo was
+installed (Homebrew, the script, uv or pipx) and offers to restart the daemon. pepo never updates
+itself. The check is one request a day to GitHub that carries nothing about you;
+`pepo update --notices off` stops it.
 
 From a checkout, for development:
 
@@ -335,7 +347,8 @@ What is different:
 | Written in | TypeScript | Python 3.12+, Textual |
 | Account and cloud | Orca account and Orca Cloud features | none: no account, no cloud, connectors connect directly |
 | Editor and browser | built in | not built in: your `$EDITOR`, your browser |
-| Telemetry, auto update | anonymous usage data with an opt-out, auto update | none |
+| Telemetry | anonymous usage data with an opt-out | none |
+| Updates | auto update | a notice, and `pepo update` when you want it |
 | Platforms | macOS, Windows, Linux, and a mobile app | macOS and Linux |
 
 Where a file ports orca's tables, schemas or text closely, the code cites the orca path and line,
@@ -377,7 +390,7 @@ plain terms.
   between saved Antigravity accounts, and Hermes named profiles for status hooks. 17 catalog
   agents have no hook system: those start fine, pepo just cannot see their state.
 - **Out of scope by design**: built-in browser and editor, drag and drop, a mobile app, Orca Cloud
-  features, telemetry, auto update.
+  features, telemetry, updates that install themselves.
 - **Next**: remote hosts over ssh, more git hosts, Google, local webhooks.
 
 The full list, with dates and decisions, is in [ROADMAP.md](ROADMAP.md) (Korean) and

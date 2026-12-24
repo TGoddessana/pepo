@@ -5,7 +5,7 @@
     python scripts/update_formula.py dist/pepo-0.1.0.tar.gz -o pepo.rb # writes it
 
 The version comes from the archive's name, the checksum from its bytes. The release workflow runs
-this and attaches the result to the GitHub Release; copy it into the tap as Formula/pepo.rb
+this and attaches the result to the GitHub Release, from where the tap takes it
 (docs/RELEASING.md). Standard library only.
 """
 

@@ -1,0 +1,57 @@
+name: Follow pepo releases
+
+# This file lives in the tap (TGoddessana/homebrew-pepo) as .github/workflows/update.yml; the copy
+# in the pepo repository (packaging/homebrew/tap/) is the source. Every hour it takes the formula
+# attached to pepo's newest release and, when it is new, installs and tests it, then commits it.
+# The tap pulls, so pepo's release needs no token that can write to another repository.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: update
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Is there a new formula?
+        id: formula
+        run: |
+          curl -LsSf --retry 3 -o new.rb https://github.com/TGoddessana/pepo/releases/latest/download/pepo.rb
+          ruby -c new.rb
+          version=$(sed -n 's|^  url ".*/pepo-\(.*\)\.tar\.gz"$|\1|p' new.rb)
+          test -n "$version"
+          mkdir -p Formula
+          if cmp -s new.rb Formula/pepo.rb; then
+            rm new.rb
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            mv new.rb Formula/pepo.rb
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install and test it before anyone gets it
+        if: steps.formula.outputs.changed == 'true'
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap-new --no-git local/check
+          cp Formula/pepo.rb "$(brew --repository)/Library/Taps/local/homebrew-check/Formula/pepo.rb"
+          brew install local/check/pepo
+          brew test local/check/pepo
+      - name: Commit
+        if: steps.formula.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/pepo.rb
+          git commit -m "pepo $VERSION"
+          git push
+        env:
+          VERSION: ${{ steps.formula.outputs.version }}

@@ -24,6 +24,11 @@ permissions**, on purpose. The daemon listens on a Unix socket inside `~/.pepo/r
 never on a network port. Connectors (Slack, Telegram, GitHub, Linear) talk straight from your
 machine to those services; there is no pepo cloud, no account and no telemetry.
 
+The app asks GitHub once a day which pepo release is the newest (a `HEAD` request to
+`github.com/TGoddessana/pepo/releases/latest`, with no identifier and no version in it) and shows a
+notice when there is a newer one. `pepo update --notices off` or `PEPO_NO_UPDATE_CHECK=1` stops it.
+Only `pepo update`, run by you, installs anything.
+
 ### What pepo reads and writes outside `~/.pepo`
 
 - **Its own data** is in `~/.pepo`, owner-only (the folder is 0700; databases, terminal logs,

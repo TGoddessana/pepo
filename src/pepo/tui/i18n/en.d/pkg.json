@@ -1,3 +1,4 @@
 {
-  "pkg.daemon_version": "The pepo daemon still runs version {daemon}; this app is {app}. To finish the upgrade: pepo daemon stop, then pepo daemon start. Terminals keep running."
+  "pkg.daemon_version": "The pepo daemon still runs version {daemon}; this app is {app}. To finish the upgrade: pepo daemon stop, then pepo daemon start. Terminals keep running.",
+  "pkg.new_version": "pepo {latest} is available (this is {own}). To install it, run in a terminal: pepo update"
 }

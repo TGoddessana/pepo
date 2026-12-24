@@ -3,8 +3,8 @@
 #   brew install TGoddessana/pepo/pepo
 #
 # The `url` and `sha256` lines are set for each release by scripts/update_formula.py; the release
-# workflow attaches the finished file to the GitHub Release (docs/RELEASING.md). Until the first
-# release exists, `brew install --HEAD TGoddessana/pepo/pepo` builds from the main branch.
+# workflow attaches the finished file to the GitHub Release (docs/RELEASING.md), from where
+# the tap takes it.
 #
 # pepo's dependencies are installed as the wheels pinned in uv.lock (which the source archive
 # carries), not built from source: claude-agent-sdk ships its CLI inside a platform wheel, and
@@ -24,7 +24,7 @@ class Pepo < Formula
 
   def install
     ENV["UV_PROJECT_ENVIRONMENT"] = libexec.to_s
-    ENV["UV_PYTHON"] = Formula["python@3.13"].opt_bin/"python3.13"
+    ENV["UV_PYTHON"] = formula_opt_bin("python@3.13")/"python3.13"
     ENV["UV_PYTHON_DOWNLOADS"] = "never"
     ENV["UV_LINK_MODE"] = "copy"
     ENV["UV_NO_CACHE"] = "1"

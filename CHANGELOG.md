@@ -8,7 +8,7 @@ database is migrated forward automatically.
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.1.0] - 2026-12-24
 
 First public release. pepo is a terminal-only take on [stablyai/orca](https://github.com/stablyai/orca)
 at commit `19f0a42`: the same ideas and words, rebuilt in Python and Textual around a background
@@ -96,11 +96,15 @@ daemon.
   agent CLI, optional GitHub CLI and tmux) with the fix. The daemon picks up tools installed after
   it started by reading the login shell's PATH. Supported: macOS on Apple Silicon and Intel, Linux
   on x86_64 and arm64, Python 3.12 to 3.14.
+- **Updates.** The app says once when a newer release exists (one anonymous request to GitHub a
+  day; `pepo update --notices off` stops it). `pepo update` installs it the way pepo was installed
+  (Homebrew, the install script, uv or pipx) and offers to restart the daemon; `--check` and
+  `--json` only look.
 
 ### Not in this release
 
 Built-in browser, Monaco editor, drag and drop, the mobile app, Orca Cloud features, telemetry and
-auto update are out of scope by design. Remote hosts over ssh, other git hosts, Google and webhooks
+updates that install themselves are out of scope by design. Remote hosts over ssh, other git hosts, Google and webhooks
 are planned (see `ROADMAP.md`).
 
 [Unreleased]: https://github.com/TGoddessana/pepo/compare/v0.1.0...HEAD

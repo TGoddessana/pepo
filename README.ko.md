@@ -64,21 +64,32 @@ pepo          # 앱 열기
 macOS(Apple Silicon, Intel)와 Linux(x86_64, arm64)에서 돌아요. Python은 3.12, 3.13, 3.14이고,
 없으면 설치 스크립트가 받아 와요.
 
+Homebrew로(macOS와 Linux):
+
+```sh
+brew install TGoddessana/pepo/pepo
+```
+
+또는 한 줄로(Ubuntu, Debian을 포함해 지원하는 macOS와 Linux 어디서나):
+
 ```sh
 curl -LsSf https://raw.githubusercontent.com/TGoddessana/pepo/main/scripts/install.sh | sh
 ```
 
 이 스크립트는 `sudo`를 쓰지 않고 홈 폴더 안에만 써요. [uv](https://docs.astral.sh/uv/)를 찾거나
-설치하고, pepo를 따로 떨어진 환경에 깔고, `~/.local/bin/pepo`를 연결해요. 다시 실행하면
-업그레이드예요. 먼저 읽어 보려면 [scripts/install.sh](scripts/install.sh)를 보세요.
+설치하고, pepo를 따로 떨어진 환경에 깔고, `~/.local/bin/pepo`를 연결해요.
+먼저 읽어 보려면 [scripts/install.sh](scripts/install.sh)를 보세요.
 
 다른 방법도 있어요. 어느 것으로 깔아도 같은 `pepo` 명령이 생겨요.
 
 ```sh
 uv tool install git+https://github.com/TGoddessana/pepo      # uv
 pipx install git+https://github.com/TGoddessana/pepo         # pipx (Python 3.12 이상)
-brew install TGoddessana/pepo/pepo                           # Homebrew, tap에 릴리스가 올라온 뒤부터
 ```
+
+**업데이트.** 새 버전이 나오면 앱이 한 번 알려 줘요. `pepo update`는 깔린 방법(Homebrew, 스크립트, uv,
+pipx)에 맞춰 새 버전을 깔고 데몬을 다시 켤지 물어봐요. pepo가 저절로 바뀌는 일은 없어요. 확인은
+하루에 한 번 GitHub에 보내는 요청이고 사용자 정보는 담지 않아요. `pepo update --notices off`로 꺼요.
 
 저장소를 받아서 개발하려면:
 
@@ -333,7 +344,8 @@ orca의 말을 그대로 쓰고, 저장소의 `orca.yaml` 훅도 읽어요. pepo
 | 언어 | TypeScript | Python 3.12 이상, Textual |
 | 계정과 클라우드 | Orca 계정과 Orca Cloud 기능 | 없음. 계정도 클라우드도 없고 커넥터는 직접 연결 |
 | 에디터와 브라우저 | 앱 안에 있음 | 없음. 내 `$EDITOR`와 내 브라우저를 써요 |
-| 텔레메트리, 자동 업데이트 | 익명 사용 데이터(끌 수 있음), 자동 업데이트 | 없음 |
+| 텔레메트리 | 익명 사용 데이터(끌 수 있음) | 없음 |
+| 업데이트 | 자동 업데이트 | 알림만 주고, 원할 때 `pepo update` |
 | OS | macOS, Windows, Linux, 모바일 앱 | macOS와 Linux |
 
 orca의 표, 스키마, 글을 가깝게 옮긴 파일은 코드에 orca의 경로와 줄 번호를 적었어요. 그 파일들은
@@ -373,7 +385,7 @@ pepo는 **0.1.0**, 처음 공개하는 버전이에요. 빠르게 만들었어�
   바꾸기, 상태 훅에서 Hermes의 이름 붙은 프로필. 카탈로그의 17개는 훅이 없는 에이전트예요. 그런
   에이전트도 잘 뜨지만 pepo가 상태를 읽지 못해요.
 - **일부러 뺀 것**: 앱 안의 브라우저와 에디터, 드래그 앤 드롭, 모바일 앱, Orca Cloud 기능,
-  텔레메트리, 자동 업데이트.
+  텔레메트리, 저절로 깔리는 업데이트.
 - **다음**: ssh로 붙는 원격 호스트, 다른 git 호스트, Google, 로컬 웹훅.
 
 날짜와 결정이 들어간 전체 목록은 [ROADMAP.md](ROADMAP.md)와 [CHANGELOG.md](CHANGELOG.md)(영어)에

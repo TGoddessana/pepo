@@ -219,6 +219,9 @@ class PepoApp(App, inherit_bindings=False):
         self.set_interval(30, self._tick)
         self.apply_keymap()
         self.set_interval(1.0, self._watch_keys)
+        if self.start_daemon:  # the real app, not the demo or a test's
+            self.run_worker(self._tell_new_version, group="updates")
+            self.set_interval(6 * 3600, self._tell_new_version)
 
     async def on_unmount(self) -> None:
         """Quitting: close the daemon connection ourselves. Left open, asyncio's teardown cancels
@@ -267,6 +270,22 @@ class PepoApp(App, inherit_bindings=False):
         if text and not getattr(self, "_skew_told", False):
             self._skew_told = True
             self.notify(text, severity="warning", timeout=15)
+
+    async def _tell_new_version(self) -> None:
+        """Once per run: a newer release exists (pepo.updates asks GitHub at most once a day)."""
+        from pepo import __version__, updates
+        from pepo.contracts.paths import PepoPaths
+        from pepo.tui.i18n import t
+
+        paths = PepoPaths.from_env()
+        if getattr(self, "_update_told", False) or not updates.checks_enabled(paths):
+            return
+        if updates.detect().method == "source":
+            return
+        latest = await asyncio.to_thread(updates.cached_latest, paths)
+        if latest and updates.newer(latest, __version__):
+            self._update_told = True
+            self.notify(t("pkg.new_version", latest=latest, own=__version__), timeout=15)
 
     async def _mount_home(self, factory: Any) -> None:
         panel = self._q(Panel)

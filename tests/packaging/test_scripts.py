@@ -348,6 +348,18 @@ def test_workflows_pin_actions_and_keep_expressions_out_of_scripts():
     assert (ROOT / ".github" / "dependabot.yml").is_file()  # keeps the pins current
 
 
+def test_the_tap_workflow_pulls_the_formula_without_a_stored_token():
+    text = (ROOT / "packaging" / "homebrew" / "tap" / "update.yml").read_text()
+    wf = yaml.safe_load(text)
+    assert "secrets." not in text and wf["permissions"] == {"contents": "write"}
+    steps = wf["jobs"]["update"]["steps"]
+    assert all("${{" not in str(s.get("run", "")) for s in steps)
+    names = [s.get("name", "") for s in steps]  # tested before it is committed
+    assert names.index("Install and test it before anyone gets it") < names.index("Commit")
+    formula = (ROOT / "packaging" / "homebrew" / "pepo.rb").read_text()
+    assert "releases/latest/download/pepo.rb" in text and '/pepo-0.1.0.tar.gz"' in formula
+
+
 def test_pypi_readme_points_pictures_and_links_at_the_tag():
     pr = load("pypi_readme")
     text = (

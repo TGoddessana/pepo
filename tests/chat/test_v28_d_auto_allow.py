@@ -134,6 +134,7 @@ ASKS = {
     "mcp signin": "starts a sign-in in the person's name",
     "mcp signout": "removes pepo's sign-in to a server",
     "mcp workspaces": "changes where a server is on",
+    "update": "replaces the installed pepo and can restart the daemon",
     "mcp connect": "the bridge an agent's own MCP client starts, never typed by an agent;"
     " it answers with a server's secrets",
 }

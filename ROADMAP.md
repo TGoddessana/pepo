@@ -188,4 +188,4 @@ Inspired by [stablyai/orca](https://github.com/stablyai/orca) (MIT). 코드나 �
 - 파일 드래그 앤 드롭
 - WSL / Windows 호스트
 - Orca Cloud 전용: Orca 계정, 팀 정책, 아티팩트 / 스킬 클라우드 공유, 봇을 Orca 계정과 공유
-- 텔레메트리, 자동 업데이트, 크래시 리포트, 펫, 별점 요청, 기능 안내
+- 텔레메트리, 저절로 깔리는 업데이트(새 버전 알림과 `pepo update`는 2026-12-24에 넣음), 크래시 리포트, 펫, 별점 요청, 기능 안내

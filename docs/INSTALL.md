@@ -56,6 +56,16 @@ Through a pipe, options go after `sh -s --`:
 curl -LsSf https://raw.githubusercontent.com/TGoddessana/pepo/main/scripts/install.sh | sh -s -- --version 0.1.0
 ```
 
+## Homebrew (macOS and Linux)
+
+```sh
+brew install TGoddessana/pepo/pepo
+```
+
+The formula is in the tap [TGoddessana/homebrew-pepo](https://github.com/TGoddessana/homebrew-pepo),
+which follows a new release within about an hour. There is no apt repository: on Ubuntu and Debian
+use the quick install or Homebrew.
+
 ## Other ways to install
 
 All of them give you the same `pepo` command in its own environment.
@@ -76,16 +86,6 @@ pipx install https://github.com/TGoddessana/pepo/releases/download/v0.1.0/pepo-0
 ```
 
 pipx needs a Python 3.12 or newer: `pipx install --python python3.13 ...` picks one.
-
-### Homebrew (macOS and Linux)
-
-```sh
-brew install TGoddessana/pepo/pepo
-```
-
-This needs the tap repository `TGoddessana/homebrew-pepo` with the formula of a release
-([packaging/homebrew/pepo.rb](../packaging/homebrew/pepo.rb), see [RELEASING.md](RELEASING.md)).
-Until the first release is in the tap, use the quick install.
 
 ### PyPI
 
@@ -142,6 +142,18 @@ Claude Agent SDK, which carries its own copy of the Claude Code CLI for the chat
 the `claude` on your `PATH` first when there is one. pepo's own code is about 5 MB.
 
 ## Upgrade
+
+```sh
+pepo update            # installs the newest release, then offers to restart the daemon
+pepo update --check    # only says whether there is one
+```
+
+It works for Homebrew, `install.sh`, uv and pipx installs, and uses the same tool pepo was installed
+with. In a script add `--restart` or `--no-restart`. The app also says once when a new version is
+out: it asks GitHub at most once a day, and `pepo update --notices off` (or
+`PEPO_NO_UPDATE_CHECK=1`) stops that.
+
+By hand:
 
 | Installed with | Upgrade |
 |---|---|
@@ -235,10 +247,10 @@ private tmux server, stop the daemon.
 | macOS 26, Apple Silicon | `uv tool install git+file://<this repo>@<branch>`, then a new commit and `uv tool upgrade pepo` | passed; the upgrade moved to the new commit |
 | macOS 26, Apple Silicon | `pipx install <wheel>` (pipx 1.22, uv backend, Python 3.13) and `pipx install --backend pip git+file://<this repo>@<branch>` (Python 3.12) | smoke passed on each |
 | macOS 26, x86_64 Python under Rosetta 2 (stands in for an Intel Mac) | `uv tool install <wheel>` with an x86_64 CPython 3.13 | smoke passed; this run found the `cryptography` problem above |
-| macOS 26, Apple Silicon | the Homebrew formula's steps (`uv sync --frozen --no-dev --no-editable` from the source archive) run by hand | smoke passed; `brew install` itself was not run |
-| Linux x86_64 and arm64 | | **not run locally**: the Docker engine on the build machine did not answer (`docker version` gave nothing in 15 seconds, on both checks). Covered by the CI workflow, which has not run yet either |
-| A real Intel Mac | | not run; the Rosetta run above is the nearest check |
-| `git+https://github.com/...` URLs, GitHub Release wheels, the tap, PyPI | | not run: nothing is published yet. The same commands were run with `file://` URLs and local wheels |
+| macOS 26, Apple Silicon | `brew install` and `brew test` of the formula from a local tap (2026-12-24) | passed |
+| Linux x86_64 and arm64 | `install.sh --from <wheel>` and pipx, on GitHub's runners (CI) | smoke passed |
+| A real Intel Mac | `install.sh --from <wheel>` and pipx, on GitHub's runner (CI) | smoke passed |
+| PyPI | | not published |
 
 Python versions: the unit test subset (458 tests: contracts, daemon, store, git, pty, agents,
 workspace, skills, attention, packaging, terminal widget and app) passed on 3.12.12, 3.13.2 and

@@ -30,6 +30,7 @@ export PEPO_TOKEN_STORE=file
 export PEPO_NO_NOTIFY=1
 export PEPO_NO_CLIPBOARD=1
 export PEPO_NO_SHELL_PATH=1
+export PEPO_NO_UPDATE_CHECK=1
 export TERM="${TERM:-xterm-256color}"
 [ "$TERM" = "dumb" ] && export TERM=xterm-256color
 unset TMUX TMUX_PANE PEPO_CALLER PEPO_CALLER_TOKEN

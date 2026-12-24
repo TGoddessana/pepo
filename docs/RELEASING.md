@@ -21,7 +21,7 @@ Where each install path gets its files:
       (old commits held local test reports and raw agent captures that were deleted from the
       tree later; no working credential was found in any of them). Commit hashes that older
       docs under `docs/` mention belong to that private history.
-- [ ] Create `github.com/TGoddessana/pepo` and push `main`.
+- [x] Create `github.com/TGoddessana/pepo` and push `main`.
 - [ ] Repository settings: enable **Private vulnerability reporting** (Settings > Security >
       Advanced Security). SECURITY.md, CODE_OF_CONDUCT.md and the issue template chooser all send
       people to `/security/advisories/new`, and that page is closed to outsiders until this
@@ -78,14 +78,21 @@ another distribution name while the command and the import package stay `pepo`:
 No API token is stored anywhere: the `pypi` job uses PyPI trusted publishing (OIDC,
 `id-token: write`).
 
-## Homebrew tap (optional, once)
+## Homebrew tap
 
-1. Create the repository `TGoddessana/homebrew-pepo` with a `Formula/` folder.
-2. After each release, copy the `pepo.rb` attached to the GitHub Release to `Formula/pepo.rb` in
-   the tap and push. It is [packaging/homebrew/pepo.rb](../packaging/homebrew/pepo.rb) with the
-   `url` and `sha256` of that release filled in by `scripts/update_formula.py`.
-3. Check it on a Mac: `brew install TGoddessana/pepo/pepo && brew test pepo`, and
-   `brew audit --strict --online pepo`.
+The tap is `TGoddessana/homebrew-pepo`. Its workflow
+([packaging/homebrew/tap/update.yml](../packaging/homebrew/tap/update.yml) is the source) looks
+every hour for the `pepo.rb` attached to the newest release, which is
+[packaging/homebrew/pepo.rb](../packaging/homebrew/pepo.rb) with the `url` and `sha256` filled in by
+`scripts/update_formula.py`. A new one is installed and tested on Linux, then committed. The tap
+pulls, so no token that can write to it is stored anywhere. To not wait for the hour:
+
+```sh
+gh workflow run update.yml --repo TGoddessana/homebrew-pepo
+```
+
+GitHub switches off scheduled workflows in a repository without activity for 60 days. After a long
+pause, enable it again (`gh workflow enable update.yml --repo TGoddessana/homebrew-pepo`).
 
 The formula installs the wheels pinned in `uv.lock` (shipped inside the source archive) into its
 own environment with `uv sync --frozen --no-dev --no-editable`. It does not build dependencies
@@ -125,7 +132,9 @@ release fills it in.
    pepo --version && pepo doctor
    ```
    Do this on Apple Silicon, an Intel Mac if you can reach one, and Linux x86_64 and arm64.
-8. **Tap.** Copy `pepo.rb` from the release into the tap (see above).
+8. **Tap.** Run its workflow, or wait for the hour (see above). Then on a Mac:
+   `brew install TGoddessana/pepo/pepo && brew test pepo`.
+   People who have pepo get the notice within a day and run `pepo update`.
 9. **After.** Add an empty `## [Unreleased]` section if it is gone. Tell upgraders to restart the
    daemon: `pepo daemon stop && pepo daemon start` (the app also says so once).
 

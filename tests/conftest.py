@@ -10,6 +10,7 @@ def _isolated_pepo_env(tmp_path, monkeypatch):
     monkeypatch.setenv("PEPO_NO_CLIPBOARD", "1")  # never the real clipboard (tui/clipboard.py)
     # never the real login shell and its profile (daemon/shell_path.py)
     monkeypatch.setenv("PEPO_NO_SHELL_PATH", "1")
+    monkeypatch.setenv("PEPO_NO_UPDATE_CHECK", "1")  # never GitHub (pepo/updates.py)
     monkeypatch.setenv("PEPO_HOME", str(tmp_path / "pepo-home"))
     monkeypatch.setenv("PEPO_WORKSPACES", str(tmp_path / "workspaces"))
     monkeypatch.setenv("PEPO_SKILLS_HOME", str(tmp_path / "skills"))
