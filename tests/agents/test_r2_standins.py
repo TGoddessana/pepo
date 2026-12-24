@@ -78,7 +78,8 @@ async def _play(env, agent, command, monkeypatch, *, until, extra_env=None):
     """Start `agent` with the stand-in as its program and wait until its row is `until`."""
     d, mgr, _att, _srv = env
     monkeypatch.setenv("HOME", str(d.paths.agent_home))
-    monkeypatch.setenv("HOST_STEP_MS", "60")
+    # the extension keeps only the newest waiting event, so a step must outlast a slow delivery
+    monkeypatch.setenv("HOST_STEP_MS", "150")
     for key, value in (extra_env or {}).items():
         monkeypatch.setenv(key, value)
     update_settings(d.paths, {"agent_cmd_overrides": {agent: command}})
@@ -209,6 +210,37 @@ async def test_prime_agent_loads_the_extension_pepo_installed(env, monkeypatch):
         extra_env={"PI_HOST_EXTENSION": str(ext), "PRIME_AGENT_INTERNAL_DAEMON_WORKER": "1"},
     )
     assert row["last_text"] == "Added the test."
+
+
+@needs_node
+@pytest.mark.parametrize("agent", ["pi", "omp", "prime-agent"])
+async def test_the_reply_survives_a_slow_daemon(env, monkeypatch, agent):
+    """While a delivery takes longer than the agent's next events, the extension's latest-only
+    queue drops the message_end, so agent_end has to bring the reply itself."""
+    d, mgr = env[0], env[1]
+    ingest = mgr.ingest
+
+    def slow(p, *args, **kw):
+        if p.event.get("hook_event_name") == "tool_execution_end":  # the event before the reply
+            time.sleep(0.6)
+        return ingest(p, *args, **kw)
+
+    monkeypatch.setattr(mgr, "ingest", slow)
+    extra = {}
+    if agent == "prime-agent":
+        assert hook_install.install(HOOK_SPECS[agent], d.paths).state == "installed"
+        ext = d.paths.agent_home / ".prime" / "agent" / "extensions" / "pepo-agent-status.ts"
+        extra |= {"PI_HOST_EXTENSION": str(ext), "PRIME_AGENT_INTERNAL_DAEMON_WORKER": "1"}
+    d, s, row = await _play(
+        env,
+        agent,
+        f"{NODE} {STANDINS / 'pi_host.mjs'}",
+        monkeypatch,
+        until="done",
+        extra_env=extra,
+    )
+    assert row["last_text"] == "Added the test."
+    assert "message_end" not in _names(d, s.id)  # the case this test is about did happen
 
 
 @needs_node

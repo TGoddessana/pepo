@@ -77,15 +77,21 @@ def test_esc_is_quick(lab_factory):
     lab.start("legacy")
     c = lab.client()
     time.sleep(0.5)  # DA replies settled
-    lat = []
-    for _ in range(3):
-        t0 = time.monotonic()
-        c.send(b"\x1b")
-        lab.expect_child(b"\x1b")
-        lat.append(time.monotonic() - t0)
-        time.sleep(0.1)
-    # measured ~120 ms: escape-time 10 + tmux ~50 ms + pepo 30 ms (Textual alone: ~195 ms)
-    assert min(lat) < 0.17, lat
+
+    def fastest(key: bytes) -> float:
+        lat = []
+        for _ in range(8):
+            t0 = time.monotonic()
+            c.send(key)
+            lab.expect_child(key)
+            lat.append(time.monotonic() - t0)
+            time.sleep(0.1)
+        return min(lat)
+
+    # What Esc costs on top of a plain letter on the same machine, so a slow runner does not
+    # count. Measured: +27 ms with pepo's 30 ms wait, +94 ms with Textual's own 100 ms.
+    plain, esc = fastest(b"x"), fastest(b"\x1b")
+    assert esc - plain < 0.07, (plain, esc)
 
 
 @pytest.mark.parametrize("clip", ["on", "external"])

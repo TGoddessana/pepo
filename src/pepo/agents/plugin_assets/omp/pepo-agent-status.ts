@@ -1,7 +1,8 @@
 // @pepo-managed-pi-extension
 // Managed by pepo. Do not edit; changes may be overwritten.
 // Ported from stablyai/orca @ 19f0a42 (src/main/pi/managed-extensions/agent-status/agent-status-extension-source.ts), MIT License, Copyright (c) Stably AI.
-// Changed for pepo: names, and the hook transport (a Unix socket instead of loopback HTTP).
+// Changed for pepo: names, the hook transport (a Unix socket instead of loopback HTTP), and
+// agent_end repeats the last reply (the latest-only queue may drop the message_end before it).
 // See THIRD_PARTY_NOTICES.md in the pepo repository.
 
 // pepo transport: orca's plugins POST to a loopback HTTP listener. pepo's daemon listens on a
@@ -1016,7 +1017,11 @@ export default function (pi): void {
       ctx.ui.setEditorText(prefill)
     } catch {}
   })
+  // pepo: while one post is in flight only the newest waiting one is kept, so agent_end can
+  // replace the message_end that held the reply. It repeats the reply itself.
+  let lastReply = ''
   onStatus('before_agent_start', (event, ctx) => {
+    lastReply = ''
     updateRuntimeOmpSessionMetadata(ctx)
     post('before_agent_start', { prompt: event.prompt ?? '' })
   })
@@ -1225,6 +1230,7 @@ export default function (pi): void {
     if (event.message?.role !== 'assistant') return
     const text = extractAssistantText(event.message)
     if (!text) return
+    lastReply = text.slice(0, 4000)
     post('message_end', { role: 'assistant', text })
   })
 
@@ -1374,7 +1380,9 @@ export default function (pi): void {
     if (lifecycleState.completionPostedGeneration === lifecycleState.endedRunGeneration) return false
     lifecycleState.completionPostedGeneration = lifecycleState.endedRunGeneration
     clearToolCallInputState()
-    post('agent_end', final ? { session_boundary: true } : {}, final)
+    const reply = lastReply ? { last_assistant_message: lastReply } : {}
+    lastReply = ''
+    post('agent_end', final ? { session_boundary: true } : { ...reply }, final)
     return true
   }
 
