@@ -313,7 +313,6 @@ async def test_mcp_page_catalog_sign_in_and_workspaces(tmp_path):
             await settle(
                 pilot,
                 lambda: "Signed in" in body.query_one(f"#mc-s-{sid}", ActionRow).description,
-                tries=100,
             )
             row = body.query_one(f"#mc-s-{sid}", ActionRow)
             assert "Through pepo" in row.description and "Sign out" in words(row.button("signout"))

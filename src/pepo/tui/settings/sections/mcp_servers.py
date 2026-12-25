@@ -14,6 +14,8 @@ from typing import Any
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Vertical
+from textual.css.query import NoMatches
+from textual.widget import MountError
 from textual.widgets import Static
 
 from pepo.tui.i18n import t
@@ -126,7 +128,9 @@ class McpServersSection(SectionBody):
             self.run_worker(self.reload(), group="mc-load", exclusive=True)
 
     def note(self, text: str) -> None:
-        self.query_one("#mc-note", Static).update(Text(text))
+        # nothing to write on when the page closed while the daemon was answering
+        for line in self.query("#mc-note").results(Static):
+            line.update(Text(text))
 
     async def reload(self) -> None:
         try:
@@ -146,8 +150,12 @@ class McpServersSection(SectionBody):
     async def draw(self, state: dict[str, Any]) -> None:
         # one at a time: a change and the event it causes both end in a redraw
         async with self._draw_lock:
-            if self.is_attached:
+            if not self.is_attached:
+                return
+            try:
                 await self._draw(state)
+            except (NoMatches, MountError) as e:  # an error in a worker would end the app
+                log.info("the MCP page closed while it was drawn: %s", e)
 
     async def _draw(self, state: dict[str, Any]) -> None:
         self.state = state

@@ -20,6 +20,7 @@ from pepo.workspace import cleanup, columns
 from tests.fakes.linear import FakeLinear
 from tests.git.helpers import isolate_git, make_repo, run
 from tests.tui.test_snapshots import make, ready
+from tests.waiting import patience
 
 KEY = "lin_api_" + "Q7w8E9r0T1" * 4
 
@@ -163,12 +164,15 @@ async def test_automatic_run_removes_what_rules_match_and_reports(trees):
     # the timer: fires by itself, then schedules the next hour; shutdown leaves nothing behind
     Path(b.path, "a").write_text("hello\n")
     runner.start(0.01)
-    for _ in range(200):
+    for _ in patience():
         await asyncio.sleep(0.02)
         if not Path(b.path).exists():
             break
     assert not Path(b.path).exists()
-    await asyncio.sleep(0.05)
+    for _ in patience():  # the run still writes its report, then sets the next timer
+        await asyncio.sleep(0.02)
+        if runner._timer is not None:
+            break
     assert runner._timer is not None and runner.next_run_at > time.time() * 1000 + 3_000_000
     # switching a rule on brings the next run close ("After a rule change")
     w.d.publish("settings.changed", {"settings": {}, "changed": ["theme"]})
@@ -478,7 +482,7 @@ async def test_board_and_linear_issue_status_move_together(trees, linear):
     linear.move(issue, "Done", "completed")
     w.d.service("workspace_actions").pulled_at = 0
     await w.board("list")
-    for _ in range(100):
+    for _ in patience():
         await asyncio.sleep(0.02)
         if w.d.service("workspace").get_worktree(a.id).lane == "completed":
             break

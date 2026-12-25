@@ -23,6 +23,7 @@ from pepo.connectors.github.polling import (
     split_text,
 )
 from tests.fakes.github import FAKE_GH, FakeGitHub
+from tests.waiting import patience
 
 
 @pytest.mark.parametrize(
@@ -184,7 +185,7 @@ async def test_cancelled_gh_call_does_not_leave_gh_running(monkeypatch, tmp_path
     slow.chmod(0o755)
     monkeypatch.setenv("PEPO_GH_BIN", str(slow))
     task = asyncio.create_task(GhRunner().api("user"))
-    for _ in range(200):
+    for _ in patience():
         if pidfile.exists() and pidfile.read_text():
             break
         await asyncio.sleep(0.02)
@@ -193,7 +194,7 @@ async def test_cancelled_gh_call_does_not_leave_gh_running(monkeypatch, tmp_path
     with pytest.raises(asyncio.CancelledError):
         await task
     alive = True
-    for _ in range(100):
+    for _ in patience():
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
@@ -229,13 +230,13 @@ async def test_poke_during_a_poll_is_not_lost(monkeypatch):
 
     c = Slow(Ctx())  # type: ignore[arg-type]
     await c.start()
-    for _ in range(100):
+    for _ in patience():
         if passes:
             break
         await asyncio.sleep(0.01)
     c.poke()  # while the first pass is still running
     gate.set()
-    for _ in range(100):
+    for _ in patience():
         if len(passes) >= 2:
             break
         await asyncio.sleep(0.01)

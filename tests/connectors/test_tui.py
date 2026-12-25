@@ -8,6 +8,7 @@ import pytest
 from pepo.tui import ext
 from pepo.tui.fake_client import FakeClient
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 
 def conn(cid: str, bot: str, kind: str, label: str | None = None, at: int = 1) -> dict:
@@ -78,7 +79,7 @@ def test_plugin_registers_the_panel_tab(plugin):
 async def body_text(pilot, app) -> str:
     from pepo.tui.widgets.connectors import ConnectorsPanel
 
-    for _ in range(40):
+    for _ in patience():
         await pilot.pause(0.05)
         panels = list(app.query(ConnectorsPanel))
         if panels and panels[0].loaded:
@@ -153,7 +154,7 @@ async def test_the_real_app_mounts_the_tab(plugin):
     c2.handlers["bot.list"] = c.handlers["bot.list"]
     app = PepoApp(client=c2, now=lambda: 1_700_000_000_000, attach=FakeAttachFactory())
     async with app.run_test(size=(160, 45)) as pilot:
-        for _ in range(40):
+        for _ in patience():
             await pilot.pause(0.05)
             if app.query(ConnectorsPanel) and app.query_one(ConnectorsPanel).loaded:
                 break

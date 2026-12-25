@@ -7,6 +7,7 @@ import asyncio
 from typing import Any
 
 import pytest
+from textual.pilot import WaitForScreenTimeout
 
 from pepo.contracts.connectors import AccessRequest, Person, Place, Suggestion
 from pepo.contracts.models import NeedsYouEntry
@@ -21,6 +22,7 @@ from pepo.tui.widgets.access import AccessView
 from pepo.tui.widgets.suggestions import SuggestionsSection
 from tests.tui.test_bots import bot_client
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 M = 60_000
 
@@ -91,9 +93,14 @@ def people_client() -> FakeClient:
     return client
 
 
-async def settle(pilot, check, tries: int = 40) -> None:
-    for _ in range(tries):
-        await pilot.pause(0.05)
+async def settle(pilot, check) -> None:
+    for _ in patience(75):
+        try:
+            await pilot.pause(0.05)
+        except WaitForScreenTimeout:
+            # Textual's own 30 s wait for every widget: it never ends when a widget is removed
+            # while it is being waited for. A screen that is really stuck times out again here.
+            continue
         if check():
             return
     raise AssertionError("not reached")

@@ -25,6 +25,7 @@ import pytest
 from pepo.contracts.rpc import RpcError
 from pepo.contracts.testing import FakeDaemon
 from pepo.mcp import bridge, catalog, local_scope, oauth
+from tests.waiting import patience
 
 ACCESS = "at-test-NEVER-SHOWN-1"
 REFRESHED = "at-test-NEVER-SHOWN-2"
@@ -465,7 +466,7 @@ async def test_pepo_signs_in_and_hands_its_token_to_the_bridge(tmp_path, stand_i
             urllib.request.urlopen, q["redirect_uri"] + "?code=x&state=wrong", None, 5
         )
     await asyncio.to_thread(stand_in.approve, started.url)
-    for _ in range(100):
+    for _ in patience():
         await asyncio.sleep(0.02)
         if (await d.invoke("mcp.list", {})).servers[0].sign_in == "signed-in":
             break

@@ -4,6 +4,10 @@ names, and the widget re-encodes it for the child."""
 
 from __future__ import annotations
 
+import os
+import selectors
+import threading
+
 import pytest
 from textual.drivers.linux_driver import LinuxDriver
 
@@ -84,3 +88,66 @@ def test_driver_class(monkeypatch):
 def test_inside_tmux():
     assert inside_tmux({"TMUX": "/tmp/x,1,0"})
     assert not inside_tmux({})
+
+
+@pytest.mark.parametrize("tmux,waited", [(True, 0.03), (False, 0.1)])
+def test_lone_esc_waits_30_ms_inside_tmux(monkeypatch, tmux, waited):
+    """After an Esc the input thread waits 30 ms for a next byte inside tmux and Textual's 100 ms
+    elsewhere, and then reports the key at once instead of on the next 0.1 s tick. The clock is a
+    fake one that only the select() calls move, so a slow machine measures the same."""
+    from textual import _parser, constants
+
+    from pepo.tui import driver
+
+    now = 0.0
+    read_end, write_end = os.pipe()
+    os.write(write_end, b"\x1b")
+
+    class Selector:
+        def register(self, *_):
+            pass
+
+        unregister = register
+
+        def close(self):
+            pass
+
+        def select(self, timeout):
+            nonlocal now
+            if not selected:  # the Esc is there already
+                selected.append(0.0)
+                return [(None, selectors.EVENT_READ)]
+            selected.append(timeout)
+            now += timeout
+            assert len(selected) < 20, "the Esc was never reported"
+            return []
+
+    selected: list[float] = []
+    monkeypatch.setattr(driver.selectors, "SelectSelector", Selector)
+    monkeypatch.setattr(driver, "get_time", lambda: now)
+    monkeypatch.setattr(_parser, "get_time", lambda: now)
+    monkeypatch.setattr(constants, "ESCAPE_DELAY", 0.1)
+    monkeypatch.setattr(LinuxDriver, "__init__", lambda self: None)
+    monkeypatch.delenv("ESCDELAY", raising=False)
+    if tmux:
+        monkeypatch.setenv("TMUX", "/tmp/x,1,0")
+    else:
+        monkeypatch.delenv("TMUX", raising=False)
+
+    reported: list[tuple[str, float]] = []
+    d = PepoDriver()
+    d.fileno, d._debug, d.exit_event = read_end, False, threading.Event()
+
+    def report(event) -> None:
+        reported.append((event.key, now))
+        d.exit_event.set()
+
+    d.process_message = report
+    try:
+        d.run_input_thread()
+    finally:
+        os.close(read_end)
+        os.close(write_end)
+    [(key, at)] = reported
+    assert key == "escape"
+    assert waited <= at < waited + 0.01

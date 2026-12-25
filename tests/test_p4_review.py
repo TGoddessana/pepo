@@ -9,6 +9,7 @@ from pepo.contracts.rpc import RpcError
 from pepo.git.runner import git
 from pepo.tui.screens.review import ReviewScreen
 from pepo.workspace import assist, review
+from tests.waiting import patience
 
 URL = "https://github.com/example/test"
 JOB = URL + "/actions/runs/22/job/33"
@@ -144,7 +145,7 @@ async def test_modal(repo, tmp_path, exists):
 
         async def settle():
             await pilot.pause()
-            for _ in range(100):
+            for _ in patience():
                 if not screen.busy:
                     break
                 await asyncio.sleep(0.02)

@@ -1,9 +1,11 @@
 import asyncio
+import contextlib
 from types import SimpleNamespace as NS
 
 import pytest
 from textual.app import App
 from textual.widgets import TextArea
+from textual.worker import WorkerCancelled
 
 from pepo.contracts.rpc import RpcError
 from pepo.contracts.testing import FakeDaemon
@@ -11,6 +13,7 @@ from pepo.git.runner import git
 from pepo.tui.screens.source import SourceScreen, _range
 from pepo.tui.theme import PEPO_DARK
 from pepo.workspace import assist, source
+from tests.waiting import patience
 
 
 @pytest.fixture
@@ -185,14 +188,29 @@ async def test_screen(repo, monkeypatch):
 
     app = Demo()
     async with app.run_test(size=(110, 30)) as pilot:
+
+        async def dialog():
+            """A dialog is open and takes keys. Keys sent before that go to the screen below, and
+            the command then waits for an answer that never comes."""
+            for _ in patience():
+                await pilot.pause(0.05)
+                if not isinstance(app.screen, SourceScreen) and app.focused is not None:
+                    return
+            raise AssertionError("no dialog opened")
+
         await pilot.pause()
         await app.workers.wait_for_complete()
         await pilot.pause()
         area = app.screen.query_one(TextArea)
+        for _ in patience():
+            if "+replacement" in area.text:
+                break
+            await pilot.pause(0.05)
         assert "+replacement" in area.text
         line = area.text.splitlines().index("+replacement")
         assert _range(area.text, [(line, 0)] * 2)["start_line"] == 1
         await pilot.click("#file")
+        await dialog()
         await pilot.press("h", "i", "ctrl+s")
         await pilot.pause()
         await app.workers.wait_for_complete()
@@ -208,8 +226,12 @@ async def test_screen(repo, monkeypatch):
         await pilot.pause()
         assert area.text.splitlines()[area.cursor_location[0]].startswith("@@")
         (path / "outside").write_text("other process")
-        await app.screen._poll().wait()
-        await pilot.pause()
+        for _ in patience():
+            with contextlib.suppress(WorkerCancelled):  # the screen's own 4 s poll replaced it
+                await app.screen._poll().wait()
+            await pilot.pause()
+            if "outside" in {f["path"] for f in app.screen.files}:
+                break
         await app.workers.wait_for_complete()
         await pilot.pause()
         assert {f["path"] for f in app.screen.files} == {"outside", "x"}
@@ -219,12 +241,16 @@ async def test_screen(repo, monkeypatch):
         await pilot.pause()
         assert app.screen.current["path"] == "outside"
         await pilot.click("#discard")
+        await dialog()
         await pilot.press("enter")
         assert (path / "outside").exists()
 
         await app.workers.wait_for_complete()
 
+        started = asyncio.Event()
+
         async def fake(cc, wt, prompt, operation="commit"):
+            started.set()
             if not cancelled.is_set():
                 await cancelled.wait()
                 raise ValueError("cancelled")
@@ -232,15 +258,13 @@ async def test_screen(repo, monkeypatch):
 
         monkeypatch.setattr(assist, "generate", fake)
         await pilot.press("ctrl+g")
+        await asyncio.wait_for(started.wait(), 30)
         await pilot.press("escape")
-        await asyncio.wait_for(cancelled.wait(), 3)
+        await asyncio.wait_for(cancelled.wait(), 30)
         await app.workers.wait_for_complete()
         assert (await run("log", "-1", "--format=%s")).strip() == "initial"
         await pilot.press("ctrl+g")
-        async with asyncio.timeout(4):
-            while isinstance(app.screen, SourceScreen):
-                await pilot.pause(0.05)
-        await pilot.pause()
+        await dialog()
         assert app.screen.query_one(TextArea).text == "draft"
         await pilot.press("end", "!", "ctrl+s")
         await pilot.pause()

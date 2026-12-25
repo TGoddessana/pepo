@@ -10,6 +10,7 @@ from pepo.contracts.models import NeedsYouEntry
 from pepo.contracts.runtime import AttentionService
 from pepo.contracts.testing import FakeDaemon
 from pepo.daemon.testing import running_daemon
+from tests.waiting import patience
 
 
 def entry(kind, ref, at, title=None):
@@ -169,7 +170,7 @@ async def test_needs_you_and_activity_over_socket(tmp_path):
         )
         await c.subscribe(["needs_you.changed"])
         att.add_source("t", lambda: [entry("question", "q1", at=7)])
-        for _ in range(50):
+        for _ in patience():
             if events:
                 break
             await asyncio.sleep(0.01)

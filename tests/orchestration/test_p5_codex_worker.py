@@ -10,6 +10,7 @@ import pytest
 
 from pepo.client import AsyncClient
 from pepo.daemon.testing import running_daemon
+from tests.waiting import patience
 
 from .test_e2e import fast_fake, rows, setup_project, wait_for  # noqa: F401
 
@@ -81,7 +82,7 @@ async def test_its_approval_is_answered_by_the_coordinator_with_the_reason(codex
         return seen if seen["approvals"] else None
 
     seen = None
-    for _ in range(100):
+    for _ in patience():
         seen = await waiting()
         if seen:
             break

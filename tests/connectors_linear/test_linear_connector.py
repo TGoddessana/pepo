@@ -15,6 +15,7 @@ from pepo.contracts.ids import now_ms
 from pepo.contracts.testing import FakeDaemon
 from tests.connectors_github.fake_ctx import FakeContext, MemoryTokens, SqlContext, make_config
 from tests.fakes.linear import FakeLinear
+from tests.waiting import patience
 
 KEY = "lin_api_" + "Q7w8E9r0T1" * 4
 CID = "conn_linear000001"
@@ -190,7 +191,7 @@ async def test_error_mapping_and_rate_limit_status(lin, ctx, conn, monkeypatch):
     monkeypatch.setenv("PEPO_CONNECTOR_POLL_S", "0.05")
     lin.fail_next("Viewer", 400, "RATELIMITED", "Rate limit exceeded")
     await conn.start()
-    for _ in range(100):
+    for _ in patience():
         if ctx.state == "error":
             break
         await asyncio.sleep(0.05)
@@ -215,14 +216,14 @@ async def test_run_loop_needs_token_then_connects(lin, monkeypatch):
     ctx = new_ctx(lin, key=None)
     c = LinearConnector(ctx)
     await c.start()
-    for _ in range(100):
+    for _ in patience():
         if ctx.state == "needs_token":
             break
         await asyncio.sleep(0.02)
     assert ctx.state == "needs_token"
     ctx.tokens.set(CID, "api_key", KEY)  # `pepo connectors set-token` while it runs
     c.poke()
-    for _ in range(200):
+    for _ in patience():
         if ctx.state == "connected":
             break
         await asyncio.sleep(0.05)
@@ -235,7 +236,7 @@ async def test_key_never_logged(lin, ctx, conn, caplog, monkeypatch):
     monkeypatch.setenv("PEPO_CONNECTOR_POLL_S", "0.05")
     lin.fail_next("Viewer", 500, "INTERNAL", f"boom with key {KEY}")
     await conn.start()
-    for _ in range(100):
+    for _ in patience():
         if ctx.state == "error":
             break
         await asyncio.sleep(0.05)

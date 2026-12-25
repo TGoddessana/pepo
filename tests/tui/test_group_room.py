@@ -18,6 +18,7 @@ from pepo.tui.plugins import groups as plugin
 from pepo.tui.widgets.group_room import GroupRoomView, MemberRow, NewGroupScreen, RoomMessage
 from pepo.tui.widgets.sidebar import Sidebar, SidebarItem
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 M = 60_000
 BOTS = [
@@ -129,8 +130,8 @@ def _utc(monkeypatch):
     time.tzset()
 
 
-async def until(pilot, cond, n: int = 40) -> None:
-    for _ in range(n):
+async def until(pilot, cond) -> None:
+    for _ in patience():
         await pilot.pause()
         if cond():
             return
@@ -170,13 +171,11 @@ async def test_room_shows_lines_members_and_posts(_utc):
         # a refused post keeps the text and says why
         await pilot.press(*"@carol hi")
         await pilot.press("enter")
-        await pilot.pause()
-        assert "not in this group" in str(app.query_one("#room-hint").render())
+        await until(pilot, lambda: "not in this group" in str(app.query_one("#room-hint").render()))
         assert inp.value == "@carol hi"
 
         await pilot.press("ctrl+s")
-        await pilot.pause()
-        assert "bot.group.stop" in client.methods_called()
+        await until(pilot, lambda: "bot.group.stop" in client.methods_called())
         assert v.group_id == "grp-release"
 
 

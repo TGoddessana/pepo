@@ -18,6 +18,7 @@ from pepo.contracts.ids import now_ms
 from pepo.contracts.rpc import RpcError
 from pepo.contracts.testing import FakeDaemon
 from pepo.settings import read_settings, update_settings
+from tests.waiting import patience
 
 from . import fixtures as fx
 from .test_accounts import FakeAgents, add_session, switch_fixture
@@ -292,7 +293,7 @@ async def test_automatic_switching_moves_to_the_next_account_with_room(tmp_path)
     )
     assert read_settings(d.paths).paused_accounts == {"claude": [b]}
     reading(d, "claude", a, 100, resets_in_s=7200)
-    for _ in range(40):
+    for _ in patience():
         await asyncio.sleep(0.02)
         if svc.selection("claude")[0] == c_:
             break

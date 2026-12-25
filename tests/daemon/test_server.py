@@ -14,6 +14,7 @@ from pepo.contracts.ids import now_ms
 from pepo.contracts.rpc import FRAME_RESIZE, ErrorCode, Ok, P, R, RpcError
 from pepo.contracts.runtime import CallContext, StreamTakeover
 from pepo.daemon.testing import running_daemon
+from tests.waiting import patience
 
 
 class WhoParams(P):
@@ -330,7 +331,7 @@ async def test_slow_client_is_dropped_without_blocking(tmp_path, caplog):
                 d.publish("bot.activity", big)
                 # the clients share this loop: give the fast one time to read
                 await asyncio.sleep(0.005)
-            for _ in range(50):
+            for _ in patience():
                 if len(d.connections) == 1:
                     break
                 await asyncio.sleep(0.02)
@@ -338,7 +339,7 @@ async def test_slow_client_is_dropped_without_blocking(tmp_path, caplog):
         assert any("dropping conn" in r.getMessage() for r in caplog.records)
         # the daemon is still responsive and the fast client got everything
         assert (await fast.call("system.status"))["pid"] == os.getpid()
-        for _ in range(50):
+        for _ in patience():
             if len(fast_got) == 200:
                 break
             await asyncio.sleep(0.02)
@@ -394,7 +395,7 @@ async def test_stream_takeover(tmp_path):
         assert await asyncio.wait_for(conn.read_frame(), 2) == (FRAME_DATA, b"AGAIN")
         assert echo.sizes == [(90, 20)]
         await conn.detach()
-        for _ in range(50):
+        for _ in patience():
             if not d.connections:
                 break
             await asyncio.sleep(0.02)
@@ -489,7 +490,7 @@ async def test_publish_from_another_thread(daemon):
     c = await connect(sock, lambda t, s, data: got.append(data))
     await c.subscribe(["bot.activity"])
     await asyncio.to_thread(d.publish, "bot.activity", {"from": "thread"})
-    for _ in range(50):
+    for _ in patience():
         if got:
             break
         await asyncio.sleep(0.01)

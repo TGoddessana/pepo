@@ -29,6 +29,7 @@ from pepo.tui.app import PepoApp
 from pepo.tui.fake_client import DEMO_NOW, FakeAttachFactory, FakeClient, demo_data
 from pepo.tui.widgets.tabs import TabArea
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 M = 60_000
 BOT = ItemActor(kind="bot", bot_id="bot-scout", chat_id="bc-home")
@@ -197,7 +198,7 @@ async def ready(pilot) -> None:
     app = pilot.app
     if isinstance(app, PepoApp):
         await asyncio.wait_for(app.loaded.wait(), 5)
-    for _ in range(30):
+    for _ in patience():
         await pilot.pause(0.05)
         if app.query("#bot-home") or app.query("#item-pane .question-card"):
             break
@@ -234,7 +235,7 @@ async def test_home_groups_and_opens_an_item(plugin):
         await home.open_ref("n:item:item_14")
         await pilot.pause(0.2)
         assert app.state.layout_value.active_group == "item:item_14"
-        for _ in range(20):
+        for _ in patience():
             await pilot.pause(0.05)
             if app.query("#item-pane .question-card"):
                 break
@@ -419,7 +420,7 @@ async def test_question_context_lines_keep_their_column_next_to_wide_text(plugin
     async with app.run_test(size=(180, 50)) as pilot:
         await ready(pilot)
         await app.open_view(OpenView(kind="item", target="item_14"))
-        for _ in range(30):
+        for _ in patience():
             await pilot.pause(0.05)
             if app.query("#item-pane .question-card"):
                 break
@@ -445,7 +446,7 @@ async def test_question_context_lines_keep_their_column_next_to_wide_text(plugin
 
 
 async def wait_for_rows(pilot, app, text: str) -> list[str]:
-    for _ in range(60):
+    for _ in patience():
         await pilot.pause(0.05)
         if app.query("#home-list") and text in "\n".join(home_rows(app)):
             break
@@ -534,12 +535,25 @@ async def test_answering_an_item_keeps_its_view_open(plugin):
             await app.open_view(ext.OpenView("bot-chat", "bc-home", title="scout"))
             await app.open_worktree("wt-round")
             ol = app.query_one(HomeList)
+            # the chat had the focus and is hidden now: Textual moves the focus off it when the
+            # chat's Hide message is handled, which on a slow machine came after ol.focus()
+            for _ in patience():
+                await pilot.pause(0.05)
+                if not app.focused or not app.query_one(TabArea).in_hidden_view(app.focused):
+                    break
             ol.focus()
+            for _ in patience():
+                await pilot.pause(0.05)
+                if app.focused is ol:
+                    break
             ol.highlighted = ol.get_option_index("n:item:item_14")
             await pilot.press("enter")
-            for _ in range(30):
+            for _ in patience():
                 await pilot.pause(0.05)
-                if app.query("#item-pane .question-card"):
+                if (
+                    app.query("#item-pane .question-card")
+                    and app.state.layout_value.active_group == "item:item_14"
+                ):
                     break
             assert app.state.layout_value.active_group == "item:item_14"
             area = app.query_one(TabArea)

@@ -20,6 +20,7 @@ from pepo.tui import folders, glyphs
 from pepo.tui.screens.new_project import FolderList, NewProjectScreen
 from pepo.tui.theme import THEMES
 from tests.tui.glyphcheck import assert_glyph_safe, drawn_lines, glyph_mode
+from tests.waiting import patience
 
 WIDE, NARROW = (142, 41), (80, 24)
 
@@ -97,7 +98,7 @@ class Host(App[None]):
 
 
 async def settle(pilot: Any, app: Host) -> None:
-    for _ in range(100):
+    for _ in patience():
         await pilot.pause(0.02)
         if not isinstance(app.screen, NewProjectScreen) or not app.screen.reading:
             break

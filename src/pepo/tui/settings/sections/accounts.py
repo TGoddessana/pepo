@@ -16,6 +16,8 @@ from typing import Any
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Vertical
+from textual.css.query import NoMatches
+from textual.widget import MountError
 from textual.widgets import Static
 
 from pepo.tui.i18n import t
@@ -187,7 +189,10 @@ class AccountsSection(SectionBody):
     async def draw(self, state: dict[str, Any]) -> None:
         # one at a time: a change and the event it causes both end in a redraw
         async with self._draw_lock:
-            await self._draw(state)
+            try:
+                await self._draw(state)
+            except (NoMatches, MountError) as e:  # an error in a worker would end the app
+                log.info("the accounts page closed while it was drawn: %s", e)
 
     async def _draw(self, state: dict[str, Any]) -> None:
         self.state = state
@@ -304,11 +309,13 @@ class AccountsSection(SectionBody):
 
     def note(self, provider: str, lines: list[str] | str) -> None:
         text = lines if isinstance(lines, str) else "\n".join(lines)
-        self.query_one(f"#ac-note-{provider}", Static).update(Text(text))
+        # nothing to write on when the page closed while the daemon was answering
+        for line in self.query(f"#ac-note-{provider}").results(Static):
+            line.update(Text(text))
 
     def show_held(self, provider: str, res: dict[str, Any]) -> None:
-        row = self.query_one(f"#ac-held-{provider}", ActionRow)
-        row.display = any(s["can_restart"] for s in res["held"])
+        for row in self.query(f"#ac-held-{provider}"):
+            row.display = any(s["can_restart"] for s in res["held"])
 
     async def act(
         self, action: str, provider: str, name: str, account_id: str | None, title: str

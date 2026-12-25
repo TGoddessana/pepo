@@ -6,6 +6,7 @@ from pepo.tui import fake_bots
 from pepo.tui.widgets.bot_home_board import BotCard
 from tests.chat.conftest import wait_until
 from tests.tui.test_bots_home import app_ready, make_app
+from tests.waiting import patience
 
 
 async def test_focus_leaves_the_board_when_a_tab_hides_it():
@@ -85,7 +86,10 @@ async def test_open_starts_the_system_opener_without_waiting(monkeypatch):
         board = await ready(pilot, app)
         words = next(w for w in board.query(ActivityWords) if w.url)
         await pilot.click(words)
-        await pilot.pause(0.2)
+        for _ in patience():
+            await pilot.pause(0.05)
+            if started or blocking:
+                break
     opener = "open" if sys.platform == "darwin" else "xdg-open"
     assert blocking == []
     assert started == [(opener, words.url)]
@@ -111,7 +115,10 @@ async def test_open_without_an_opener_says_so(monkeypatch):
         board = await ready(pilot, app)
         words = next(w for w in board.query(ActivityWords) if w.url)
         await pilot.click(words)
-        await pilot.pause(0.2)
+        for _ in patience():
+            await pilot.pause(0.05)
+            if notes:
+                break
     assert notes and words.url in notes[0]
 
 
@@ -174,7 +181,7 @@ async def test_a_load_cancelled_while_it_rebuilds_the_cards_does_not_break_the_n
         three = list(board.overviews)
         board.overviews = three[:2]
         task = asyncio.ensure_future(board.render_all())
-        for _ in range(50):
+        for _ in patience():
             await asyncio.sleep(0)
             if len(board.cards) == 2:  # the new cards are made, mounting them awaits
                 break

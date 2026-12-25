@@ -17,6 +17,7 @@ from pepo.agents import acp_instructions, acp_models, acp_preflight, acp_specs
 from pepo.chat import acp_dialects, acp_pool
 from pepo.chat.acp_dialects import HelperUpdate, Roster
 from pepo.settings import update_settings
+from tests.waiting import patience
 
 AGENT = "fake-acp"
 
@@ -617,7 +618,7 @@ async def test_a_stopping_daemon_ends_the_shared_process(env):
     os.kill(pid, 0)  # alive
     await env.chat.shutdown()
     assert not acp_pool.POOL.servers
-    for _ in range(50):
+    for _ in patience():
         try:
             os.kill(pid, 0)
         except ProcessLookupError:

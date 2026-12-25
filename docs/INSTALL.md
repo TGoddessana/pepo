@@ -66,6 +66,9 @@ The formula is in the tap [TGoddessana/homebrew-pepo](https://github.com/TGoddes
 which follows a new release within about an hour. There is no apt repository: on Ubuntu and Debian
 use the quick install or Homebrew.
 
+On an Intel Mac use the quick install: Homebrew no longer has ready-made packages for many formulas
+there and builds them from source (on GitHub's Intel runner tmux and what it needs took 35 minutes).
+
 ## Other ways to install
 
 All of them give you the same `pepo` command in its own environment.

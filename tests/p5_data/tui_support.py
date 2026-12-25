@@ -14,8 +14,10 @@ from pepo.contracts.testing import FakeDaemon
 from pepo.settings import read_settings, update_settings
 from pepo.tui.app import PepoApp
 from pepo.tui.fake_client import DEMO_NOW, FakeAttachFactory, FakeClient, demo_data
+from pepo.tui.settings.fields import ActionRow
 from pepo.tui.settings.screen import SettingsScreen, open_settings
 from tests.tui.test_people import settle
+from tests.waiting import patience
 
 
 async def bridge(
@@ -94,12 +96,14 @@ async def press(pilot: Any, button: Any) -> None:
 async def quiet(pilot: Any, body: Any) -> None:
     """Wait until the section has finished drawing its list (a change and the event it causes
     each draw it once), so a press lands on a row that stays."""
-    for _ in range(60):
+    for _ in patience():
         await pilot.pause(0.1)
         busy = body._draw_lock.locked() or any(
             w.group in ("ac-load", "ac-draw", "mc-load", "mc-draw", "row-action") and w.is_running
             for w in body.workers
         )
+        # a row that was just mounted composes its own parts a moment later
+        busy = busy or any(not row.query(".a-state") for row in body.query(ActionRow))
         if not busy:
             await pilot.pause(0.1)
             if not body._draw_lock.locked():

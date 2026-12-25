@@ -24,6 +24,7 @@ from pepo.tui.screens.new_bot import NewBotScreen
 from pepo.tui.widgets.chat_cards import ConnectorCard
 from pepo.tui.widgets.chat_view import ChatView
 from tests.tui.glyphcheck import assert_glyph_safe
+from tests.waiting import patience
 
 SECRET = "xoxb-super-secret-value"
 APP_SECRET = "xapp-another-secret"
@@ -85,8 +86,8 @@ def drawn(app: PepoApp) -> str:
     return "\n".join(s.text for s in lines[:height])
 
 
-async def until(pilot, check, tries: int = 80) -> None:
-    for _ in range(tries):
+async def until(pilot, check) -> None:
+    for _ in patience():
         await pilot.pause(0.03)
         if check():
             return

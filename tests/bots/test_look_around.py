@@ -25,6 +25,7 @@ from pepo.daemon.testing import running_daemon
 from tests.bots.test_access import PolicyChat
 from tests.chat.conftest import FakeAttention, wait_until
 from tests.pty._server import short_socket_dir
+from tests.waiting import patience
 
 pytestmark = pytest.mark.filterwarnings("ignore::claude_agent_sdk.CanUseToolShadowedWarning")
 
@@ -428,7 +429,7 @@ async def test_pepo_bot_suggest_through_the_socket_from_a_look_chat(tmp_path, mo
             async def listed() -> list:
                 return (await c.call("bot.suggestion.list", {"bot": "scout"}))["suggestions"]
 
-            for _ in range(200):
+            for _ in patience():
                 if await listed():
                     break
                 await asyncio.sleep(0.05)

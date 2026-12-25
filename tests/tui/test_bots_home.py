@@ -24,6 +24,7 @@ from pepo.tui.widgets.bot_home_board import (
     phrase,
 )
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 NOW = fake_bots.DEMO_NOW if hasattr(fake_bots, "DEMO_NOW") else DEMO_NOW
 M = 60_000
@@ -49,7 +50,7 @@ def make_host(client: FakeClient) -> ViewApp:
 
 
 async def ready(pilot, app: ViewApp) -> BotsBoard:
-    for _ in range(60):
+    for _ in patience():
         await pilot.pause(0.05)
         boards = list(app.query(BotsBoard))
         if boards and boards[0]._loaded and boards[0].cards is not None:
@@ -447,7 +448,7 @@ def make_app(*, demo: bool = False):
 
 async def app_ready(pilot, app) -> None:
     await asyncio.wait_for(app.loaded.wait(), 5)
-    for _ in range(40):
+    for _ in patience():
         await pilot.pause(0.05)
         if app.query(BotCard):
             break

@@ -24,6 +24,7 @@ from pepo.tui.widgets.chat_side import ChatSide, side_info
 from pepo.tui.widgets.chat_steps import fold_steps, short_duration
 from pepo.tui.widgets.chat_view import BlockView, ChatView
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 SESSION = fake_bots.THREAD_SESSION
 MIN = 60_000
@@ -55,7 +56,7 @@ def make_app(client: FakeClient) -> ViewApp:
 
 
 async def loaded(pilot) -> ChatView:
-    for _ in range(100):
+    for _ in patience():
         await pilot.pause()
         views = pilot.app.query(ChatView)
         if views and views.first().loaded:

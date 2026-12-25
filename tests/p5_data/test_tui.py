@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from textual.widgets import Input, OptionList, Static, TextArea
 
 from pepo.settings import read_settings, update_settings
@@ -252,6 +253,7 @@ async def test_accounts_section_add_use_rename_remove(tmp_path):
             lambda: "New Claude agents use work@example.test" in text_of(body, "#ac-note-claude"),
         )
         assert d.service("accounts").selection("claude")[0] == account
+        await quiet(pilot, body)
         row = body.query_one(row_id, ActionRow)
         assert "Active" in words(row.query_one(".a-state")) and not row.query("#b-use")
         # the switch policy is a plain setting
@@ -289,6 +291,33 @@ async def test_accounts_section_add_use_rename_remove(tmp_path):
                 in words(body.query_one("#ac-claude-default", ActionRow).query_one(".a-state"))
             ),
         )
+
+
+@pytest.mark.parametrize(
+    "section,method", [("accounts", "accounts.list"), ("mcp-servers", "mcp.list")]
+)
+async def test_a_page_that_closes_under_a_running_change_does_not_end_the_app(
+    tmp_path, section, method
+):
+    """Closing Settings removes the page's parts one by one while the daemon may still be
+    answering. The answer then had nothing to write on, and the error in the worker ended pepo."""
+    _d, client = await bridge(tmp_path)
+    app = make_app(client)
+    async with app.run_test(size=(130, 60)) as pilot:
+        body = await open_section(app, pilot, section)
+        await quiet(pilot, body)
+        state = await body.ctx.call(method)
+        await body.remove_children()
+        assert body.is_attached  # what the page's own check still says at that moment
+        if section == "accounts":
+            body.show_held("claude", {"held": []})
+            work = body._call_and_draw("claude", "accounts.rename", {"provider": "claude"})
+        else:
+            body.note("words")
+            work = body.draw(state)
+        await body.run_worker(work).wait()
+        await body.run_worker(body.draw(state)).wait()
+        assert app.is_running and app._exception is None
 
 
 async def test_accounts_cancelled_sign_in_and_held_sessions(tmp_path):

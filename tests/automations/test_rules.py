@@ -11,6 +11,7 @@ from pepo.automations.triggers import TriggerError, event_key, matches, parse_on
 from pepo.contracts.automations import ONCE_START_RETRY_DELAYS_MS, AutomationRun, RunStatus
 from pepo.contracts.connectors import ConnectorEvent, Person, Place
 from tests.automations.conftest import slack_place
+from tests.waiting import patience
 
 
 def ev(**kw) -> ConnectorEvent:
@@ -121,7 +122,7 @@ async def test_a_cancelled_precheck_does_not_outlive_the_daemon(tmp_path):
     task = asyncio.ensure_future(
         run_precheck(f"echo $$ > {pidfile}; sleep 30; sleep 30", 60, str(tmp_path))
     )
-    for _ in range(200):
+    for _ in patience():
         if pidfile.exists() and pidfile.read_text().strip():
             break
         await asyncio.sleep(0.01)
@@ -137,7 +138,7 @@ async def test_a_cancelled_precheck_does_not_outlive_the_daemon(tmp_path):
         rows = [line.split() for line in ps.stdout.splitlines()]
         return [st for pg, st, *_ in rows if pg == str(pid) and not st.startswith("Z")]
 
-    for _ in range(100):
+    for _ in patience():
         if not alive():
             break
         await asyncio.sleep(0.02)

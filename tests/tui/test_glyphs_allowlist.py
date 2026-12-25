@@ -40,6 +40,7 @@ from tests.tui.glyphcheck import (
     stray_chars,
 )
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 I18N = Path(pepo.tui.__file__).parent / "i18n"
 SKIPPED_FILES = {"terminal.json"}  # see (a)
@@ -144,7 +145,7 @@ async def bot_chat_view(ascii_mode: bool) -> None:
         now=lambda: DEMO_NOW,
     )
     async with app.run_test(size=(140, 50)) as pilot:
-        for _ in range(60):
+        for _ in patience():
             await pilot.pause(0.05)
             if any("poor-code" in ln or "GitHub" in ln for ln in drawn_lines(app)):
                 break
@@ -174,7 +175,7 @@ async def bots_home_board(ascii_mode: bool) -> None:
     async with app.run_test(size=(160, 45)) as pilot:
         await _loaded(app, pilot)
         await app.show_bots_board()
-        for _ in range(60):
+        for _ in patience():
             await pilot.pause(0.05)
             boards = list(app.query(BotsBoard))
             if boards and boards[0].cards:

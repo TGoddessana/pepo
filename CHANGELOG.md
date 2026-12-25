@@ -8,7 +8,7 @@ database is migrated forward automatically.
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-24
+## [0.1.0] - 2026-12-25
 
 First public release. pepo is a terminal-only take on [stablyai/orca](https://github.com/stablyai/orca)
 at commit `19f0a42`: the same ideas and words, rebuilt in Python and Textual around a background

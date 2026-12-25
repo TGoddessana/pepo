@@ -25,6 +25,7 @@ from pepo.accounts import homes
 from pepo.contracts.rpc import RpcError
 from pepo.contracts.testing import FakeDaemon
 from pepo.workspace import assist, generators
+from tests.waiting import patience
 
 from .p5_data import fixtures as fx
 from .p5_data.test_accounts import FakeAgents, add, add_session
@@ -414,7 +415,7 @@ async def test_a_codex_terminal_moves_to_the_selected_account_with_its_conversat
                 return next(a for a in agents if a["id"] == sid)
 
             # the hook told pepo the conversation and that the agent sits idle
-            for _ in range(300):
+            for _ in patience():
                 now = await row(first["id"])
                 if now["provider_session_id"] == "thread-1" and now["state"] == "done":
                     break

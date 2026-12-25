@@ -15,6 +15,7 @@ from tests.tui.test_group_room import MID_CHAIN, RoomClient
 from tests.tui.test_items import item_client
 from tests.tui.test_people import people_client
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 
 @pytest.fixture(autouse=True)
@@ -26,7 +27,7 @@ def _ascii():
 
 
 async def _settle(pilot, app, text: str) -> None:
-    for _ in range(60):
+    for _ in patience():
         await pilot.pause(0.02)
         if any(text in ln for ln in drawn_lines(app)):
             return

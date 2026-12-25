@@ -10,6 +10,7 @@ from pepo.contracts.rpc import ErrorCode, RpcError
 from pepo.contracts.status import CIRCUIT_BREAKER_FAILURES
 from pepo.orchestration import naming, text
 from pepo.orchestration.rpc import WorkerListParams, worker_list
+from tests.waiting import patience
 
 
 async def start(env, caller=None, **params):
@@ -559,7 +560,7 @@ async def test_ask_and_reply(env):
 
     # a waiting ask gets the answer back
     async def answer_later():
-        for _ in range(100):
+        for _ in patience():
             await asyncio.sleep(0.01)
             rows = [m for m in env.messages(env.coord_handle) if m["subject"] == "Ready?"]
             if rows:

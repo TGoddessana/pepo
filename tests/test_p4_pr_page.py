@@ -19,6 +19,7 @@ from pepo.tui.screens.review import ReviewScreen
 from pepo.tui.theme import PEPO_DARK
 from pepo.workspace import assist, review_extra
 from tests.git.helpers import isolate_git, make_repo, run
+from tests.waiting import patience
 
 URL = "https://github.com/example/test"
 PR = dict(
@@ -544,7 +545,7 @@ class Host(App):
 
 
 async def settle(pilot, screen):
-    for _ in range(100):
+    for _ in patience():
         await pilot.pause(0.02)
         if not screen.busy:
             break
@@ -744,7 +745,7 @@ async def test_tab_completes_a_mention_in_the_comment_box(page):
         await pilot.press("c", "c", "space", "@", "z")
         await pilot.pause(0.05)
         await pilot.press("tab")  # one match: completed at once
-        for _ in range(100):
+        for _ in patience():
             await pilot.pause(0.05)
             if body.text != "cc @z":
                 break

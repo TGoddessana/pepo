@@ -17,6 +17,7 @@ from pepo.tui.widgets import worker_approvals, worker_dock
 from pepo.tui.widgets.chat_view import ChatView, WorkerReceipt
 from pepo.tui.widgets.worker_approvals import ApprovalStack
 from pepo.tui.widgets.worker_dock import DockRows, WorkerDock
+from tests.waiting import patience
 
 CHAT = "chat-1"
 M = 60_000
@@ -36,8 +37,8 @@ def make(crew: Crew | None = None) -> tuple[PepoApp, FakeClient, Crew]:
     return app, client, crew
 
 
-async def settle(pilot: Any, check: Any, tries: int = 60) -> None:
-    for _ in range(tries):
+async def settle(pilot: Any, check: Any) -> None:
+    for _ in patience():
         await pilot.pause(0.03)
         if check():
             return

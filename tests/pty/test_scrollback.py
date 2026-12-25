@@ -11,6 +11,7 @@ import pyte
 from pepo.client import AttachConnection
 from pepo.contracts.frames import FRAME_DATA, FRAME_HISTORY, HISTORY_PAGE_MAX
 from pepo.pty.vt import History, VtScreen, VtState, line_ansi, screen_lines
+from tests.waiting import patience
 
 from .conftest import PY, wait_for
 from .test_pty import _session, create
@@ -248,7 +249,7 @@ async def test_widget_scrolls_back_through_the_daemon(daemon, server):
         term = pilot.app.query_one(TerminalView).term
 
         async def until(pred):
-            for _ in range(200):
+            for _ in patience():
                 await pilot.pause(0.02)
                 if pred():
                     return True

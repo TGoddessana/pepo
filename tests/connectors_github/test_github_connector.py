@@ -10,6 +10,7 @@ import pytest
 from pepo.connectors.github import GitHubConnector, make
 from pepo.connectors.github.polling import body_hash
 from pepo.contracts.connectors import ConnectorPostError, Place
+from tests.waiting import patience
 
 from .conftest import REPO
 from .fake_ctx import FakeContext, make_config
@@ -241,14 +242,14 @@ async def test_run_loop_delivers_and_stops(gh, ctx, conn, monkeypatch):
     gh.add_issue(REPO, "Bug", user="maya")
     await conn.start()
     assert ctx.statuses[0] == ("connecting", None)
-    for _ in range(200):
+    for _ in patience():
         if ctx.state == "connected":
             break
         await asyncio.sleep(0.05)
     assert ctx.statuses[-1] == ("connected", "polling every 0.05s")
     gh.add_comment(REPO, 1, "@scout hi", user="maya")
     conn.poke()
-    for _ in range(200):
+    for _ in patience():
         if ctx.delivered:
             break
         await asyncio.sleep(0.05)
@@ -263,7 +264,7 @@ async def test_loop_rate_limit_and_auth_status(gh, ctx, conn, monkeypatch):
     monkeypatch.setenv("PEPO_CONNECTOR_POLL_S", "0.05")
     gh.fail_next("/user", 403, "API rate limit exceeded for user ID 1")
     await conn.start()
-    for _ in range(100):
+    for _ in patience():
         if ctx.state == "error":
             break
         await asyncio.sleep(0.05)
@@ -274,7 +275,7 @@ async def test_loop_rate_limit_and_auth_status(gh, ctx, conn, monkeypatch):
     gh.signed_in = False
     c2 = GitHubConnector(ctx)
     await c2.start()
-    for _ in range(100):
+    for _ in patience():
         if ctx.state == "needs_token":
             break
         await asyncio.sleep(0.05)
@@ -300,7 +301,7 @@ async def test_no_token_in_logs_status_or_errors(gh, ctx, conn, caplog, monkeypa
     caplog.set_level(logging.DEBUG)
     gh.fail_next("/user", 500, f"token {secret} is broken")
     await conn.start()
-    for _ in range(100):
+    for _ in patience():
         if ctx.state == "error":
             break
         await asyncio.sleep(0.05)
@@ -354,7 +355,7 @@ async def test_a_missing_repo_does_not_stop_the_others(gh, monkeypatch):
     assert c.warnings and c.warnings[0].startswith("acme/gone: not found")
     gh.add_comment(REPO, 1, "@scout hi", user="maya")
     await c.start()
-    for _ in range(200):
+    for _ in patience():
         if ctx.delivered and ctx.state == "connected":
             break
         await asyncio.sleep(0.05)

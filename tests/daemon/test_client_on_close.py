@@ -2,6 +2,7 @@ import asyncio
 
 from pepo.client import AsyncClient
 from pepo.daemon.testing import running_daemon
+from tests.waiting import patience
 
 
 async def test_on_close_fires_when_daemon_stops(tmp_path):
@@ -46,7 +47,7 @@ async def test_event_callback_may_call_the_daemon(tmp_path):
         await c.subscribe(["agent.status"])
         daemon.publish("agent.status", {"x": 1})
         daemon.publish("agent.status", {"x": 2})
-        for _ in range(50):
+        for _ in patience():
             if len(got) == 2:
                 break
             await asyncio.sleep(0.05)

@@ -49,7 +49,8 @@ jobs:
     # 200 ms, short waits) were tuned on Apple Silicon and have only been run under Rosetta.
     # Make it required once it has been green on a real Intel runner.
     continue-on-error: ${{ matrix.experimental || false }}
-    timeout-minutes: 75
+    # the Intel job spends 35 minutes of this on building tmux (see the install job)
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -155,7 +156,9 @@ jobs:
     name: install and smoke (${{ matrix.os }})
     needs: package
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Homebrew has no ready-made tmux for Intel Macs any more and builds it and what it needs
+    # from source, 35 minutes or more; the other systems finish in a few
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:

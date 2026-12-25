@@ -22,6 +22,7 @@ from pepo.tui.widgets.chat_cards import PermissionCard, QuestionCard
 from pepo.tui.widgets.chat_model import ChatModel
 from pepo.tui.widgets.chat_view import BlockView, ChatView
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 CID = "chat_demo1"
 MIN = 60_000
@@ -169,7 +170,7 @@ def make_app(rec: Recorder, kind: str = "agent-session") -> ViewApp:
 
 
 async def loaded(pilot) -> ChatView:
-    for _ in range(100):
+    for _ in patience():
         await pilot.pause()
         views = pilot.app.query(ChatView)
         if views and views.first().loaded:
@@ -397,7 +398,7 @@ async def test_reconnect_reloads_history():
             "events": [e for e in rec.events if e["seq"] > p["after_seq"]],
         }
         await app._on_event("tui.reconnected", 0, {})
-        for _ in range(50):
+        for _ in patience():
             await pilot.pause()
             if plain(view) and plain(view)[-1] == "missed while away":
                 break
@@ -476,7 +477,7 @@ async def test_events_before_history_are_buffered_and_addons_render():
     ext.register_chat_addon(lambda ctx, chat_id: Static(f"dock for {chat_id}", id="dock"))
     app = make_app(rec)
     async with app.run_test(size=(100, 32)) as pilot:
-        for _ in range(20):
+        for _ in patience():
             await pilot.pause()
             if app.query(ChatView):
                 break

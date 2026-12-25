@@ -15,6 +15,7 @@ from pepo.tui.widgets.palette import PaletteScreen, search
 from pepo.tui.widgets.sidebar import Sidebar, SidebarItem
 from pepo.tui.widgets.statusbar import StatusBar
 from pepo.tui.widgets.tabs import TabArea
+from tests.waiting import patience
 
 
 def make_app(**kw) -> tuple[PepoApp, FakeClient, FakeAttachFactory]:
@@ -322,7 +323,7 @@ async def test_reconnect_tells_views_to_reload(monkeypatch):
         seen: list[str] = []
         app.add_listener([RECONNECTED], lambda topic, data: seen.append(topic))
         app._on_drop()  # the daemon went away and is back
-        for _ in range(50):
+        for _ in patience():
             await pilot.pause(0.02)
             if seen:
                 break

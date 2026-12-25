@@ -16,6 +16,7 @@ from pepo.tui.fake_client import DEMO_NOW, FakeAttachFactory, FakeClient, demo_d
 from pepo.tui.widgets.automations import AutomationsSection, next_text
 from pepo.tui.widgets.automations_form import form_params
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 M = 60_000
 
@@ -142,7 +143,7 @@ async def test_home_shows_automations_and_keys_act_on_them(plugin):
     app = PepoApp(client=client, now=lambda: DEMO_NOW, attach=FakeAttachFactory())
     async with app.run_test(size=(160, 45)) as pilot:
         await asyncio.wait_for(app.loaded.wait(), 5)
-        for _ in range(40):
+        for _ in patience():
             await pilot.pause(0.05)
             if app.query("#bot-home") and any("Morning digest" in r for r in home_rows(app)):
                 break
@@ -173,7 +174,7 @@ async def test_automation_view_shows_runs_and_keys(plugin):
     async with app.run_test(size=(100, 40)) as pilot:
         from textual.widgets import Static
 
-        for _ in range(40):
+        for _ in patience():
             await pilot.pause(0.05)
             if app.query("#auto-text") and "Daily at" in str(
                 app.query_one("#auto-text", Static).render()
@@ -208,7 +209,7 @@ async def test_view_of_a_missing_automation(plugin):
     async with app.run_test(size=(80, 20)) as pilot:
         from textual.widgets import Static
 
-        for _ in range(20):
+        for _ in patience():
             await pilot.pause(0.05)
             if app.query("#auto-head"):
                 break
@@ -261,7 +262,7 @@ async def test_a_refused_key_on_a_home_row_does_not_take_the_app_down(plugin):
     app = PepoApp(client=client, now=lambda: DEMO_NOW, attach=FakeAttachFactory())
     async with app.run_test(size=(160, 45)) as pilot:
         await asyncio.wait_for(app.loaded.wait(), 5)
-        for _ in range(40):
+        for _ in patience():
             await pilot.pause(0.05)
             if app.query("#bot-home") and any("Morning digest" in r for r in home_rows(app)):
                 break

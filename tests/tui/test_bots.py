@@ -17,6 +17,7 @@ from pepo.tui.fake_client import DEMO_NOW, FakeAttachFactory, FakeClient, demo_d
 from pepo.tui.plugins import bots as bots_plugin
 from pepo.tui.widgets.bot_tree import BotsSection
 from pepo.tui.widgets.sidebar import Sidebar, SidebarItem
+from tests.waiting import patience
 
 M = 60_000
 
@@ -271,7 +272,7 @@ async def test_select_bot_without_home_chat_creates_it(plugin):
     async with app.run_test(size=(200, 50)) as pilot:
         await asyncio.wait_for(app.loaded.wait(), 5)
         await app.on_sidebar_selected(Sidebar.Selected("bot", "bot-digest", ""))
-        for _ in range(20):
+        for _ in patience():
             await pilot.pause()
             if app.state.group() is not None:
                 break

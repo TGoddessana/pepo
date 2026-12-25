@@ -16,6 +16,7 @@ from pepo.tui.widgets.panel import Panel
 from pepo.tui.widgets.sidebar import RowSpec, Sidebar, SidebarItem
 from pepo.tui.widgets.tabs import TabArea
 from tests.tui.view_host import ViewApp
+from tests.waiting import patience
 
 
 class EchoView(Static):
@@ -112,7 +113,7 @@ async def test_view_app_hosts_one_view_and_writes_layout(plugin):
     client = FakeClient(demo_data(), now_ms=DEMO_NOW)
     app = ViewApp("bot-chat", "scout", client=client, layout_key="tmux:work")
     async with app.run_test(size=(100, 30)) as pilot:
-        for _ in range(20):
+        for _ in patience():
             await pilot.pause()
             if app.query("#echo"):
                 break
@@ -141,7 +142,7 @@ async def test_view_app_focuses_the_view(plugin):
     client = FakeClient(demo_data(), now_ms=DEMO_NOW)
     app = ViewApp("item", "it_1", client=client, layout_key="main")
     async with app.run_test(size=(80, 20)) as pilot:
-        for _ in range(20):
+        for _ in patience():
             await pilot.pause()
             if app.focused is not None:
                 break

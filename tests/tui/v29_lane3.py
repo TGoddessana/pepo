@@ -21,6 +21,7 @@ from pepo.daemon.testing import temp_paths
 from pepo.skills import library
 from pepo.tui.app import PepoApp
 from pepo.tui.fake_client import DEMO_NOW, FakeAttachFactory, FakeClient, demo_data
+from tests.waiting import patience
 
 __all__ = [
     "settle",
@@ -34,9 +35,9 @@ __all__ = [
 ]
 
 
-async def settle(pilot: Any, check: Any, tries: int = 160) -> None:
-    """Wait for `check()` (up to ~8 s: the suite runs on busy machines, three lanes at a time)."""
-    for _ in range(tries):
+async def settle(pilot: Any, check: Any) -> None:
+    """Wait for `check()` (tests/waiting.py: the suite runs on busy machines, three lanes at a time)."""
+    for _ in patience():
         await pilot.pause(0.05)
         if check():
             return
