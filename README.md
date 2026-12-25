@@ -373,14 +373,14 @@ plain terms.
 
 - **Built and tested**: everything in the tour above. The test suite has about 2,800 tests and runs
   on fakes: no test calls a real model, a real GitHub or a real Slack.
-- **Run on macOS, Apple Silicon**: the install paths that can be run before anything is published
-  (local wheel, uv, pipx, the installer script) with a smoke test, listed in
-  [docs/INSTALL.md](docs/INSTALL.md), and the app in and out of tmux. Real Claude Code and Codex
-  were used in short experiments while building; daily use by the author starts with this release.
-- **Not checked yet**: Linux has only the CI workflow, which has not run before this repository
-  went public. A real Intel Mac has not been tried (an x86_64 Python under Rosetta has). Adding and
-  switching real provider accounts, the providers' real usage APIs, a real MCP sign-in, writing to
-  real GitHub pull requests and a real Linear workspace were only run against stand-ins. Of the 47
+- **Run on macOS, Apple Silicon**: every install path (Homebrew, the installer script, uv, pipx) and
+  `pepo update`, listed in [docs/INSTALL.md](docs/INSTALL.md), and the app in and out of tmux.
+  Real Claude Code and Codex were used in short experiments while building; daily use by the author
+  starts with this release.
+- **Run on GitHub's runners only**: Linux (x86_64 and arm64) and Intel Macs. The test suite and an
+  install with a smoke test pass there; nobody has used pepo on them day to day yet.
+- **Not checked yet**: adding and switching real provider accounts, the providers' real usage APIs,
+  a real MCP sign-in, writing to real GitHub pull requests and a real Linear workspace were only run against stand-ins. Of the 47
   agents in the catalog only Claude Code, Codex, OpenCode and an old Antigravity are installed on
   the author's machine: the hooks, plugins, session formats and chat dialects of the others were
   ported from orca's source and checked against stand-ins written in each agent's real format.

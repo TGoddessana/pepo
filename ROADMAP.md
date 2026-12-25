@@ -38,7 +38,7 @@ Inspired by [stablyai/orca](https://github.com/stablyai/orca) (MIT). 코드나 �
 | 설정과 온보딩 | orca와 같은 설정 화면, 처음 켤 때의 온보딩, 설정 안내 체크리스트(스킬 설치). 아래 "설정과 온보딩" 목록 | 끝남 (2026-12-14) |
 | P4 | Source Control, diff, diff 노트 → 에이전트, AI 커밋 / PR, PR 페이지, Checks, 정리, 보드, 포트, 파일 탐색기 | 2차, 끝남 (2026-12-20, 계약 v2.11, 라운드 2에서 남은 네 가지를 채움) · [기능별 동작과 검증](docs/09-p4.html) |
 | P5 | Codex app-server, ACP 공통 계층, 에이전트 카탈로그와 상태 훅, 사용량, 세션 기록과 검색, **계정 핫스왑**, MCP 서버 관리. Codex 워커의 상태, 질문, 끊기, 권한을 app-server로 지원 | 2차, 끝남 (2026-12-20, 계약 v2.12 ~ v2.15, 라운드 2 포함) · [에이전트 런타임](docs/10-p5.html), [계정과 데이터](docs/11-p5-accounts.html). 진짜 계정으로 로그인해서 바꿔 보는 확인은 사용자가 처음 해요 |
-| 설치와 배포 | 한 줄 설치 스크립트, uv / pipx / Homebrew, `pepo doctor`의 준비물 점검, CI와 릴리스, 공개 전 정리 | 끝남 (2026-12-20) · [설치와 배포](docs/12-packaging.html), [INSTALL](docs/INSTALL.md), [RELEASING](docs/RELEASING.md) |
+| 설치와 배포 | 한 줄 설치 스크립트, uv / pipx / Homebrew, `pepo doctor`의 준비물 점검, CI와 릴리스, 공개 전 정리 | 끝남 (2026-12-20), v0.1.0 출시 (2026-12-26, GitHub Releases와 Homebrew 탭) · [설치와 배포](docs/12-packaging.html), [INSTALL](docs/INSTALL.md), [RELEASING](docs/RELEASING.md) |
 | P6 | 원격(서버 데몬 + ssh), Google, 로컬 웹훅, VM 레시피, pepo 플러그인 시스템, Jira / GitLab / Bitbucket / Azure / Gitea, 봇 가져오기 | 2차 |
 
 **직접 쓰기 시작하는 때 (2026-12-13 결정):** P5까지 되면 사용자가 pepo를 실제 일에 직접 써요. 2026-12-20에 P5가 끝났으니 지금부터예요. 처음 해 볼 순서는 `TRY.md`에 있어요.

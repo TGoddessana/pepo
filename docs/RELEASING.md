@@ -28,13 +28,9 @@ Where each install path gets its files:
       switch is on; it is off on a new repository. Open the link in a logged-out window or with
       a second account to check. Also enable Dependabot alerts and protect `main` (require the
       CI checks).
-- [ ] Open the Actions tab and confirm the CI workflow is green on `main`. It has never run:
-      Linux and the Intel runner are tested there for the first time. The Intel test job is
-      allowed to fail (see the comment in `ci.yml`); make it required once it is green. The
-      README shows the CI badge at its top, so the first result is public. To see it first,
-      push to a private repository (or create the repository private and make it public once CI
-      is green), fix what fails on Linux, then update the "What was verified" table in
-      `docs/INSTALL.md`.
+- [x] Open the Actions tab and confirm the CI workflow is green on `main`. Done on 2026-12-26,
+      with every job green. The Intel test job is still allowed to fail (see the comment in
+      `ci.yml`).
 - [ ] Push only `main`: `git push origin main`, not `--all`, `--tags` or `--mirror`.
 - [ ] Topics and description on the repository page (the `keywords` in `pyproject.toml` are a
       starting point).

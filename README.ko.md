@@ -369,13 +369,13 @@ pepo는 **0.1.0**, 처음 공개하는 버전이에요. 빠르게 만들었어�
 
 - **만들고 테스트한 것**: 위에서 둘러본 것 전부예요. 테스트는 약 2,800개이고 모두 대역으로 돌아요.
   진짜 모델, 진짜 GitHub, 진짜 Slack을 부르는 테스트는 없어요.
-- **macOS, Apple Silicon에서 돌려 본 것**: 공개 전에 해 볼 수 있는 설치 방법(로컬 휠, uv, pipx, 설치
-  스크립트)과 그 뒤의 짧은 동작 확인이에요. 목록은 [docs/INSTALL.md](docs/INSTALL.md)에 있어요. 앱은
+- **macOS, Apple Silicon에서 돌려 본 것**: 모든 설치 방법(Homebrew, 설치 스크립트, uv, pipx)과
+  `pepo update`예요. 목록은 [docs/INSTALL.md](docs/INSTALL.md)에 있어요. 앱은
   tmux 안과 밖에서 돌려 봤어요. 진짜 Claude Code와 Codex는 만드는 동안 짧은 실험에만 썼어요. 만든
   사람이 매일 쓰는 것은 이번 공개부터예요.
-- **아직 확인하지 못한 것**: Linux는 CI 워크플로만 있고, 저장소를 공개하기 전에는 돌아간 적이
-  없어요. 진짜 Intel Mac에서도 해 보지 못했어요(Rosetta의 x86_64 Python으로는 해 봤어요). 진짜
-  계정을 더하고 바꾸는 것, 제공자의 진짜 사용량 API, 진짜 MCP 로그인, 진짜 GitHub PR에 쓰는 것,
+- **GitHub의 러너에서만 돌려 본 것**: Linux(x86_64, arm64)와 Intel Mac이에요. 테스트와 설치, 짧은
+  동작 확인은 통과했지만, 매일 써 본 사람은 아직 없어요.
+- **아직 확인하지 못한 것**: 진짜 계정을 더하고 바꾸는 것, 제공자의 진짜 사용량 API, 진짜 MCP 로그인, 진짜 GitHub PR에 쓰는 것,
   진짜 Linear 작업 공간은 대역으로만 확인했어요. 카탈로그의 에이전트 47개 중 만든 사람의 컴퓨터에
   깔린 것은 Claude Code, Codex, OpenCode, 옛 버전의 Antigravity뿐이에요. 나머지의 훅, 플러그인,
   세션 형식, 채팅 방언은 orca의 소스에서 옮기고, 각 에이전트의 진짜 형식으로 쓴 대역으로

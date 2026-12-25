@@ -251,6 +251,10 @@ private tmux server, stop the daemon.
 | macOS 26, Apple Silicon | `pipx install <wheel>` (pipx 1.22, uv backend, Python 3.13) and `pipx install --backend pip git+file://<this repo>@<branch>` (Python 3.12) | smoke passed on each |
 | macOS 26, x86_64 Python under Rosetta 2 (stands in for an Intel Mac) | `uv tool install <wheel>` with an x86_64 CPython 3.13 | smoke passed; this run found the `cryptography` problem above |
 | macOS 26, Apple Silicon | `brew install` and `brew test` of the formula from a local tap (2026-12-24) | passed |
+| macOS 26, Apple Silicon | the published 0.1.0 (2026-12-26): the one-line install into an empty home, daemon start and stop | passed |
+| macOS 26, Apple Silicon | the published 0.1.0 (2026-12-26): `pepo update` from a test build numbered 0.0.9, installed with uv | passed |
+| macOS 26, Apple Silicon | the published 0.1.0 (2026-12-26): `brew install TGoddessana/pepo/pepo` and `brew test` | passed |
+| Linux x86_64 | `brew install` and `brew test` of the published formula, on GitHub's runner (the tap's workflow) | passed |
 | Linux x86_64 and arm64 | `install.sh --from <wheel>` and pipx, on GitHub's runners (CI) | smoke passed |
 | A real Intel Mac | `install.sh --from <wheel>` and pipx, on GitHub's runner (CI) | smoke passed |
 | PyPI | | not published |
