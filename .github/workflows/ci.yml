@@ -93,7 +93,7 @@ jobs:
       - run: uv run pytest -q -p no:cacheprovider --durations=15
       - name: Upload the snapshot report when a screen changed
         if: failure()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: snapshot-report-${{ matrix.os }}-py${{ matrix.python }}
           path: snapshot_report.html
@@ -146,7 +146,7 @@ jobs:
       - name: The wheel holds every file of src/pepo and nothing else
         run: python3 scripts/check_wheel.py dist
       - run: python3 scripts/update_formula.py dist/pepo-*.tar.gz -o pepo.rb && ruby -c pepo.rb
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
