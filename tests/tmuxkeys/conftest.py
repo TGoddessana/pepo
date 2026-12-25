@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
+TERMINAL = "TerminalWidget"  # the focused widget's class in pane_app.py's state.json
 
 # PEPO_SLOW=1 runs the slow ones too (outer-terminal client, suspend, SIGTERM, resize)
 slow = pytest.mark.skipif(not os.environ.get("PEPO_SLOW"), reason="slow tmux test: PEPO_SLOW=1")
@@ -69,6 +70,7 @@ class OuterClient:
         # holds a lone ESC ~500 ms while any is unanswered ("increasing delay (active query)"):
         # from 3.8 on the pump answers every question as it arrives
         self._live = tmux_version() >= (3, 8)
+        self._last_answer = time.monotonic()
         self._t = threading.Thread(target=self._pump, daemon=True)
         self._t.start()
         # answer tmux's start-up queries (DA1, DA2, XTVERSION, OSC 10/11) like a terminal does:
@@ -76,7 +78,11 @@ class OuterClient:
         # escape-time applies
         wait_for(lambda: b"\x1b[c" in self.out, what="tmux DA query")
         if self._live:
-            time.sleep(0.3)  # the pump answers; let the second round of questions settle too
+            # the pump answers; let the later rounds of questions settle too. A slow runner is
+            # late with them, and an answer that arrives right after a lone ESC is read with it.
+            wait_for(
+                lambda: time.monotonic() - self._last_answer > 1.0, timeout=30, what="quiet tmux"
+            )
         else:
             self.send(
                 b"\x1b[?62;22c\x1b[>1;10;0c\x1bP>|fake-outer 1.0\x1b\\"
@@ -105,6 +111,7 @@ class OuterClient:
             if new > 0:
                 self._answered[query] = self._answered.get(query, 0) + new
                 self.proc.send(answer * new)
+                self._last_answer = time.monotonic()
 
     def _pump(self) -> None:
         import pexpect
@@ -193,6 +200,12 @@ class Lab:
         wait_for(lambda: (self.out / "ready").exists(), timeout=20, what=self.diag)
         if child_mode == "claude":  # the widget reports focus-in (child asked for 1004)
             wait_for(lambda: self.log().endswith(b"\x1b[I"), what="focus-in report")
+        # keys sent before the terminal has the focus go to the sidebar
+        wait_for(
+            lambda: (self.out / "state.json").exists() and self.state()["focused"] == TERMINAL,
+            timeout=20,
+            what=self.diag,
+        )
         (self.out / "child.log").write_bytes(b"")
 
     def diag(self) -> str:
@@ -219,7 +232,11 @@ class Lab:
 
     def expect_child(self, data: bytes, timeout: float = 5.0) -> bytes:
         """Wait until the child's input log ends with data; return and clear the log."""
-        got = wait_for(lambda: self.log().endswith(data) and self.log(), timeout, what=f"{data!r}")
+        got = wait_for(
+            lambda: self.log().endswith(data) and self.log(),
+            timeout,
+            what=lambda: f"{data!r}; the child read {self.log()!r}, app {self.state()}",
+        )
         (self.out / "child.log").write_bytes(b"")
         return got
 
